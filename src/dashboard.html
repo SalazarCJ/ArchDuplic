@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Detec-Duplicado · Monitor del sistema</title>
+<style>
+  :root {
+    --bg: #0f1216; --panel: #171b21; --panel2: #1e232b; --line: #2a3039;
+    --text: #e6e9ee; --muted: #8d96a3; --accent: #5aa9e6;
+    --alta: #ef5b5b; --media: #f2a541; --baja: #8d96a3; --ok: #4cc38a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { display: flex; align-items: center; gap: 16px; padding: 16px 24px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg); z-index: 5; }
+  header h1 { font-size: 17px; margin: 0; font-weight: 650; }
+  header .meta { color: var(--muted); font-size: 13px; }
+  header .spacer { flex: 1; }
+  button { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; font: inherit; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); color: #07121c; border-color: var(--accent); font-weight: 600; }
+  button:disabled { opacity: .5; cursor: default; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); display: inline-block; margin-right: 6px; }
+  .dot.live { background: var(--ok); box-shadow: 0 0 0 3px #4cc38a33; }
+  main { display: grid; grid-template-columns: 1fr 360px; gap: 20px; padding: 20px 24px; }
+  @media (max-width: 1100px) { main { grid-template-columns: 1fr; } }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 18px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; cursor: pointer; }
+  .card:hover { border-color: var(--accent); }
+  .card .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  .card .value { font-size: 26px; font-weight: 650; font-variant-numeric: tabular-nums; margin-top: 4px; }
+  .card .sub { color: var(--muted); font-size: 12.5px; }
+  .card.danger .value { color: var(--alta); }
+  #progress { display: none; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 18px; }
+  #progress .bar { height: 4px; background: var(--panel2); border-radius: 2px; overflow: hidden; margin-top: 8px; }
+  #progress .bar span { display: block; height: 100%; width: 30%; background: var(--accent); animation: slide 1.4s infinite ease-in-out; }
+  @keyframes slide { 0% { margin-left: -30%; } 100% { margin-left: 100%; } }
+  #progress .detail { color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 12px; flex-wrap: wrap; }
+  .tab { padding: 8px 14px; cursor: pointer; color: var(--muted); border-bottom: 2px solid transparent; }
+  .tab.active { color: var(--text); border-color: var(--accent); }
+  .tab .n { background: var(--panel2); border-radius: 9px; padding: 0 7px; font-size: 12px; margin-left: 4px; }
+  .toolbar { display: flex; gap: 8px; margin-bottom: 12px; }
+  .toolbar input, .toolbar select { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; font: inherit; }
+  .toolbar input { flex: 1; }
+  .item { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; }
+  .item .head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+  .item .path { font-family: ui-monospace, "JetBrains Mono", monospace; font-size: 12.5px; word-break: break-all; }
+  .item .paths { margin: 8px 0; display: grid; gap: 3px; }
+  .item .paths div { display: flex; gap: 8px; align-items: center; }
+  .item .size { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .item .expl { color: #c3c9d2; margin-top: 6px; }
+  .item .rec { color: var(--accent); margin-top: 6px; }
+  .item .actions { display: flex; gap: 6px; margin-top: 8px; }
+  .item .actions button, .paths button { font-size: 12px; padding: 3px 8px; }
+  .badge { font-size: 11.5px; font-weight: 700; border-radius: 4px; padding: 1px 7px; text-transform: uppercase; }
+  .badge.alta { background: #ef5b5b26; color: var(--alta); }
+  .badge.media { background: #f2a54126; color: var(--media); }
+  .badge.baja { background: #8d96a326; color: var(--baja); }
+  .badge.sys { background: #5aa9e626; color: var(--accent); }
+  .keep { color: var(--ok); font-size: 12px; }
+  ul.reasons { margin: 8px 0 0; padding-left: 18px; }
+  ul.reasons li { margin-bottom: 4px; }
+  ul.reasons b { color: var(--text); }
+  .empty { color: var(--muted); padding: 30px; text-align: center; background: var(--panel); border-radius: 10px; }
+  aside { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; height: calc(100vh - 110px); position: sticky; top: 80px; display: flex; flex-direction: column; }
+  aside h2 { font-size: 14px; margin: 0 0 10px; }
+  #feed { overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 8px; }
+  .ev { border-left: 3px solid var(--line); padding: 4px 8px; font-size: 12.5px; }
+  .ev.sus { border-color: var(--alta); }
+  .ev.dup { border-color: var(--media); }
+  .ev.act { border-color: var(--muted); color: var(--muted); }
+  .ev.fin { border-color: var(--ok); }
+  .ev time { color: var(--muted); font-size: 11.5px; display: block; }
+  .ev .path { font-family: ui-monospace, monospace; word-break: break-all; }
+  .note { color: var(--muted); font-size: 12.5px; margin-bottom: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Detec-Duplicado</h1>
+  <span class="meta" id="meta">Cargando…</span>
+  <span class="spacer"></span>
+  <span class="meta"><span class="dot" id="livedot"></span><span id="livetxt">desconectado</span></span>
+  <button class="primary" id="scanbtn">Escanear ahora</button>
+</header>
+<main>
+  <section>
+    <div id="progress">
+      <div><b id="pphase"></b> · <span id="pfiles"></span></div>
+      <div class="detail" id="pdetail"></div>
+      <div class="bar"><span></span></div>
+    </div>
+    <div class="cards" id="cards"></div>
+    <div class="tabs" id="tabs"></div>
+    <div class="toolbar">
+      <input id="q" placeholder="Filtrar por ruta o motivo…">
+      <select id="sev" title="Severidad"><option value="">Todas las severidades</option><option value="alta">Alta</option><option value="media">Media</option><option value="baja">Baja</option></select>
+    </div>
+    <div id="list"></div>
+  </section>
+  <aside>
+    <h2>Actividad en tiempo real</h2>
+    <div class="note" id="watchnote"></div>
+    <div id="feed"></div>
+  </aside>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const bytes = b => { const u=['B','KiB','MiB','GiB','TiB']; let i=0; b=Number(b)||0; while(b>=1024&&i<u.length-1){b/=1024;i++;} return i?b.toFixed(1)+' '+u[i]:b+' B'; };
+const fmtDate = d => d ? new Date(d).toLocaleString('es') : '—';
+const post = (url, body) => fetch(url, {method:'POST', headers:{'Content-Type':'application/json','X-Detec':'1'}, body: body?JSON.stringify(body):undefined});
+
+let data = null, tab = 'suspicious';
+const TABS = [
+  ['suspicious', 'Sospechosos', r => r.totals.suspicious],
+  ['folders', 'Carpetas duplicadas', r => r.totals.folder_groups],
+  ['files', 'Archivos duplicados', r => r.totals.duplicate_groups],
+  ['unused', 'Poco usados', r => r.totals.unused],
+  ['reclaim', 'Innecesarios / recuperable', r => r.reclaimable.length],
+];
+
+async function load() {
+  const res = await fetch('/api/report');
+  data = await res.json();
+  render();
+}
+
+function render() {
+  const r = data.report, t = r.totals, s = r.stats;
+  $('#meta').textContent = r.generated_at
+    ? `Último escaneo ${fmtDate(r.generated_at)} · ${s.files.toLocaleString('es')} archivos · ${bytes(s.bytes)} · ${Math.round(r.scan_seconds)} s` + (s.running_as_root ? '' : (s.platform === 'windows' ? ' · sin permisos de administrador' : ' · sin root'))
+    : 'Aún no hay reporte: primer escaneo en curso';
+  $('#scanbtn').disabled = data.scanning;
+  showProgress(data.scanning ? data.progress : null);
+  $('#watchnote').textContent = 'Vigilando: ' + (data.config.watch || []).join(', ');
+  $('#cards').innerHTML = [
+    ['suspicious', 'Sospechosos', t.suspicious, `${t.suspicious_high} de riesgo alto`, t.suspicious_high > 0],
+    ['folders', 'Carpetas duplicadas', t.folder_groups, bytes(t.folder_wasted) + ' desperdiciados'],
+    ['files', 'Archivos duplicados', t.duplicate_groups, bytes(t.duplicate_wasted) + ' desperdiciados'],
+    ['unused', 'Poco usados', t.unused, bytes(t.unused_bytes) + ` · +${data.config.unused_days} días`],
+    ['reclaim', 'Recuperable', bytes(t.reclaimable_bytes), 'cachés, logs, papelera'],
+  ].map(([k, l, v, sub, danger]) => `<div class="card ${danger?'danger':''}" data-tab="${k}"><div class="label">${l}</div><div class="value">${esc(v)}</div><div class="sub">${esc(sub)}</div></div>`).join('');
+  document.querySelectorAll('.card').forEach(c => c.onclick = () => { tab = c.dataset.tab; render(); });
+  $('#tabs').innerHTML = TABS.map(([k, l, n]) => `<div class="tab ${k===tab?'active':''}" data-tab="${k}">${l}<span class="n">${n(r)}</span></div>`).join('');
+  document.querySelectorAll('.tab').forEach(c => c.onclick = () => { tab = c.dataset.tab; render(); });
+  $('#sev').style.display = tab === 'suspicious' ? '' : 'none';
+  renderList();
+}
+
+function match(text) {
+  const q = $('#q').value.trim().toLowerCase();
+  return !q || text.toLowerCase().includes(q);
+}
+
+function pathRow(p, extra='') {
+  return `<div><span class="path">${esc(p)}</span>${extra}<button data-open="${esc(p)}">Abrir carpeta</button><button data-ignore="${esc(p)}">Ignorar</button></div>`;
+}
+
+function renderList() {
+  const r = data.report; let html = '';
+  const sev = $('#sev').value;
+  if (tab === 'suspicious') {
+    const items = r.suspicious.filter(f => (!sev || f.severity === sev) && match(f.path + ' ' + f.reasons.map(x => x.title + x.explanation).join(' ')));
+    html = items.map(f => `<div class="item">
+      <div class="head"><span class="badge ${f.severity}">${f.severity} · ${f.score}/100</span><span class="path">${esc(f.path)}</span></div>
+      <div class="note">${bytes(f.size)} · modificado ${fmtDate(f.modified)}</div>
+      <b>Por qué se considera ${f.severity === 'alta' ? 'malicioso' : 'sospechoso'}:</b>
+      <ul class="reasons">${f.reasons.map(x => `<li><b>${esc(x.title)}</b> (+${x.weight}): ${esc(x.explanation)}</li>`).join('')}</ul>
+      <div class="rec">→ ${esc(f.recommendation)}</div>
+      <div class="actions"><button data-open="${esc(f.path)}">Abrir carpeta</button><button data-ignore="${esc(f.path)}">Es mío, ignorar</button></div>
+    </div>`).join('');
+  } else if (tab === 'folders') {
+    html = r.duplicate_folders.filter(g => match(g.paths.join(' '))).map(g => `<div class="item">
+      <div class="head"><span class="size">${bytes(g.total_size)}</span><span>× ${g.paths.length} carpetas · ${g.file_count} archivos · ${bytes(g.wasted)} desperdiciados</span>${g.system_managed?'<span class="badge sys">sistema</span>':''}</div>
+      <div class="paths">${g.paths.map(p => pathRow(p)).join('')}</div>
+      <div class="expl">${esc(g.explanation)}</div></div>`).join('');
+  } else if (tab === 'files') {
+    html = r.duplicate_files.filter(g => match(g.paths.join(' '))).map(g => `<div class="item">
+      <div class="head"><span class="size">${bytes(g.size)}</span><span>× ${g.paths.length} copias · ${bytes(g.wasted)} desperdiciados</span>${g.system_managed?'<span class="badge sys">sistema</span>':''}</div>
+      <div class="paths">${g.paths.map(p => pathRow(p, p === g.keep ? ' <span class="keep">✓ conservar</span>' : '')).join('')}</div>
+      <div class="expl">${esc(g.explanation)}</div></div>`).join('');
+  } else if (tab === 'unused') {
+    html = r.unused.filter(u => match(u.path)).map(u => `<div class="item">
+      <div class="head"><span class="size">${bytes(u.size)}</span><span>${u.days_idle} días sin uso · último uso ${fmtDate(u.last_used)}</span></div>
+      <div class="paths">${pathRow(u.path)}</div>
+      <div class="expl">${esc(u.explanation)}</div></div>`).join('');
+  } else {
+    html = r.reclaimable.filter(l => match(l.name + l.path)).map(l => `<div class="item">
+      <div class="head"><span class="size">${bytes(l.size)}</span><b>${esc(l.name)}</b><span class="path">${esc(l.path)}</span></div>
+      <div class="expl">${esc(l.explanation)}</div>
+      <div class="rec">→ <code>${esc(l.suggestion)}</code></div></div>`).join('');
+  }
+  $('#list').innerHTML = html || '<div class="empty">Nada que mostrar en esta sección.</div>';
+  document.querySelectorAll('[data-open]').forEach(b => b.onclick = async () => {
+    const r = await post('/api/open', {path: b.dataset.open});
+    if (!r.ok) alert(await r.text() || 'No se pudo abrir el gestor de archivos.');
+  });
+  document.querySelectorAll('[data-ignore]').forEach(b => b.onclick = async () => {
+    if (!confirm('¿Ignorar este elemento en futuros reportes?\n' + b.dataset.ignore)) return;
+    await post('/api/ignore', {path: b.dataset.ignore}); load();
+  });
+}
+
+function showProgress(p) {
+  $('#progress').style.display = p ? 'block' : 'none';
+  if (!p) return;
+  $('#pphase').textContent = p.phase;
+  $('#pfiles').textContent = p.detail && p.detail.includes(' de ') ? p.detail : `${p.files.toLocaleString('es')} archivos · ${bytes(p.bytes)}`;
+  $('#pdetail').textContent = p.detail && !p.detail.includes(' de ') ? p.detail : '';
+}
+
+function addFeed(ev) {
+  const at = ev.at ? new Date(ev.at).toLocaleTimeString('es') : new Date().toLocaleTimeString('es');
+  let cls = 'act', html = '';
+  if (ev.type === 'new_suspicious') {
+    cls = 'sus';
+    html = `<b>Nuevo sospechoso (${ev.finding.severity}, ${ev.finding.score}/100)</b><div class="path">${esc(ev.finding.path)}</div>${esc(ev.finding.reasons[0]?.title || '')}`;
+  } else if (ev.type === 'new_duplicate') {
+    cls = 'dup';
+    html = `<b>Nuevo duplicado (${bytes(ev.size)})</b><div class="path">${esc(ev.path)}</div>igual a <span class="path">${esc(ev.duplicate_of)}</span>`;
+  } else if (ev.type === 'file_activity') {
+    html = `${esc(ev.kind)}: <span class="path">${esc(ev.path)}</span>`;
+  } else if (ev.type === 'scan_finished') {
+    cls = 'fin'; html = `<b>Escaneo completo terminado</b> en ${Math.round(ev.seconds)} s`;
+  } else return;
+  const d = document.createElement('div');
+  d.className = 'ev ' + cls;
+  d.innerHTML = `<time>${at}</time>${html}`;
+  const feed = $('#feed');
+  feed.prepend(d);
+  while (feed.children.length > 300) feed.lastChild.remove();
+}
+
+function connect() {
+  const es = new EventSource('/api/events');
+  es.onopen = () => { $('#livedot').classList.add('live'); $('#livetxt').textContent = 'en vivo'; };
+  es.onerror = () => { $('#livedot').classList.remove('live'); $('#livetxt').textContent = 'reconectando…'; };
+  let reloadTimer = null;
+  es.onmessage = m => {
+    const ev = JSON.parse(m.data);
+    if (ev.type === 'scan_progress') {
+      if (data) { data.scanning = true; $('#scanbtn').disabled = true; }
+      showProgress(ev); return;
+    }
+    addFeed(ev);
+    // Refresca el reporte tras hallazgos nuevos (agrupando ráfagas).
+    if (ev.type !== 'file_activity') { clearTimeout(reloadTimer); reloadTimer = setTimeout(load, 800); }
+  };
+}
+
+$('#scanbtn').onclick = async () => { $('#scanbtn').disabled = true; await post('/api/scan'); };
+$('#q').oninput = renderList;
+$('#sev').onchange = renderList;
+load().then(connect);
+</script>
+</body>
+</html>
