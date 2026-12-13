@@ -36,7 +36,9 @@ impl HashCache {
             .ok()
             .and_then(|b| serde_json::from_slice::<HashMap<PathBuf, Entry>>(&b).ok())
             .unwrap_or_default();
-        HashCache { map: Mutex::new(map) }
+        HashCache {
+            map: Mutex::new(map),
+        }
     }
 
     pub fn save(&self) {
@@ -52,7 +54,10 @@ impl HashCache {
 
     /// Elimina entradas de archivos que ya no existen en `alive`.
     pub fn retain(&self, alive: &std::collections::HashSet<&Path>) {
-        self.map.lock().unwrap().retain(|p, _| alive.contains(p.as_path()));
+        self.map
+            .lock()
+            .unwrap()
+            .retain(|p, _| alive.contains(p.as_path()));
     }
 
     pub fn full_hash(&self, path: &Path, size: u64, mtime: i64) -> Option<[u8; 32]> {
@@ -65,10 +70,14 @@ impl HashCache {
         }
         let h = hash_file(path)?;
         if size >= CACHE_MIN {
-            self.map
-                .lock()
-                .unwrap()
-                .insert(path.to_path_buf(), Entry { size, mtime, hash: h });
+            self.map.lock().unwrap().insert(
+                path.to_path_buf(),
+                Entry {
+                    size,
+                    mtime,
+                    hash: h,
+                },
+            );
         }
         Some(h)
     }

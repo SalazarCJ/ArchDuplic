@@ -3,6 +3,9 @@ name = "detec-duplicado"
 version = "0.1.0"
 edition = "2024"
 description = "Monitor del sistema: archivos/carpetas duplicados, sospechosos y poco usados, con dashboard en tiempo real"
+license = "MIT"
+repository = "https://github.com/SalazarCJ/ArchDuplic"
+readme = "README.md"
 
 [dependencies]
 anyhow = "1"

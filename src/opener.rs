@@ -45,9 +45,16 @@ mod imp {
             return Ok(());
         }
         // 2) xdg-open sobre la carpeta, con el entorno gráfico actual de la sesión.
-        let dir = if path.is_dir() { path } else { path.parent().unwrap_or(path) };
+        let dir = if path.is_dir() {
+            path
+        } else {
+            path.parent().unwrap_or(path)
+        };
         let mut cmd = Command::new("xdg-open");
-        cmd.arg(dir).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        cmd.arg(dir)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
         for (k, v) in session_env() {
             cmd.env(k, v);
         }
@@ -60,7 +67,10 @@ mod imp {
 
     pub fn open_url(url: &str) {
         let mut cmd = Command::new("xdg-open");
-        cmd.arg(url).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        cmd.arg(url)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
         for (k, v) in session_env() {
             cmd.env(k, v);
         }
@@ -68,7 +78,11 @@ mod imp {
     }
 
     fn show_via_dbus(path: &Path) -> bool {
-        let method = if path.is_dir() { "ShowFolders" } else { "ShowItems" };
+        let method = if path.is_dir() {
+            "ShowFolders"
+        } else {
+            "ShowItems"
+        };
         let mut cmd = Command::new("dbus-send");
         cmd.args([
             "--session",
@@ -110,9 +124,15 @@ mod imp {
     /// (Hyprland/uwsm lo importa al arrancar la sesión). Si falla, usa el propio.
     fn session_env() -> Vec<(String, String)> {
         let mut out: Vec<(String, String)> = Vec::new();
-        if let Ok(o) = Command::new("systemctl").args(["--user", "show-environment"]).stderr(Stdio::null()).output() {
+        if let Ok(o) = Command::new("systemctl")
+            .args(["--user", "show-environment"])
+            .stderr(Stdio::null())
+            .output()
+        {
             for line in String::from_utf8_lossy(&o.stdout).lines() {
-                let Some((k, v)) = line.split_once('=') else { continue };
+                let Some((k, v)) = line.split_once('=') else {
+                    continue;
+                };
                 // Los valores con caracteres especiales vienen como $'...': ninguna
                 // de las variables que usamos los necesita, así que se omiten.
                 if GRAPHICAL_VARS.contains(&k) && !v.starts_with("$'") {
@@ -138,8 +158,8 @@ mod imp {
     use std::ptr::{null, null_mut};
     use windows_sys::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
     use windows_sys::Win32::UI::Shell::{
-        ILCreateFromPathW, ILFree, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, SHOpenFolderAndSelectItems,
-        ShellExecuteExW,
+        ILCreateFromPathW, ILFree, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW,
+        SHOpenFolderAndSelectItems, ShellExecuteExW,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
@@ -180,7 +200,11 @@ mod imp {
             }
         }
         // Alternativa: abrir la carpeta (nunca el archivo en sí).
-        let dir = if path.is_dir() { path } else { path.parent().unwrap_or(path) };
+        let dir = if path.is_dir() {
+            path
+        } else {
+            path.parent().unwrap_or(path)
+        };
         if shell_open(dir.as_os_str()) {
             Ok(())
         } else {

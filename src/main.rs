@@ -24,7 +24,11 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 #[derive(Parser)]
-#[command(name = "detec-duplicado", version, about = "Detecta archivos y carpetas duplicados, sospechosos y poco usados en todo el sistema")]
+#[command(
+    name = "detec-duplicado",
+    version,
+    about = "Detecta archivos y carpetas duplicados, sospechosos y poco usados en todo el sistema"
+)]
 struct Cli {
     /// Sin comando (p. ej. doble clic en el .exe): abre el dashboard, arrancando el servicio si no está activo.
     #[command(subcommand)]
@@ -96,7 +100,9 @@ async fn main() -> Result<()> {
             Ok(())
         }
         Cmd::Report { top } => {
-            let r = daemon::load_report().context("Todavía no hay reporte. Ejecuta 'detec-duplicado scan' o inicia el servicio.")?;
+            let r = daemon::load_report().context(
+                "Todavía no hay reporte. Ejecuta 'detec-duplicado scan' o inicia el servicio.",
+            )?;
             textreport::print(&r, top);
             Ok(())
         }
@@ -107,7 +113,9 @@ async fn main() -> Result<()> {
 }
 
 async fn dashboard_up(port: u16) -> bool {
-    tokio::net::TcpStream::connect(("127.0.0.1", port)).await.is_ok()
+    tokio::net::TcpStream::connect(("127.0.0.1", port))
+        .await
+        .is_ok()
 }
 
 /// Doble clic en el ejecutable: si el servicio ya corre, abre el dashboard; si
@@ -146,26 +154,30 @@ async fn open_or_start(cfg: Config) -> Result<()> {
     }
     #[allow(unreachable_code)]
     {
-    println!("Detec-Duplicado");
-    println!("  Dashboard:      {url}");
-    println!("  Configuración:  {}", Config::path().display());
-    println!("  Datos:          {}", config::data_dir().display());
-    println!();
-    println!("El primer escaneo del disco puede tardar varios minutos; el progreso se ve en el dashboard.");
-    println!("Cierra esta ventana para detener la herramienta. Para que arranque sola al iniciar sesión,");
-    println!("ejecuta: detec-duplicado install");
-    println!();
-    let port = cfg.port;
-    tokio::spawn(async move {
-        for _ in 0..60 {
-            if dashboard_up(port).await {
-                opener::open_url(&format!("http://127.0.0.1:{port}"));
-                return;
+        println!("Detec-Duplicado");
+        println!("  Dashboard:      {url}");
+        println!("  Configuración:  {}", Config::path().display());
+        println!("  Datos:          {}", config::data_dir().display());
+        println!();
+        println!(
+            "El primer escaneo del disco puede tardar varios minutos; el progreso se ve en el dashboard."
+        );
+        println!(
+            "Cierra esta ventana para detener la herramienta. Para que arranque sola al iniciar sesión,"
+        );
+        println!("ejecuta: detec-duplicado install");
+        println!();
+        let port = cfg.port;
+        tokio::spawn(async move {
+            for _ in 0..60 {
+                if dashboard_up(port).await {
+                    opener::open_url(&format!("http://127.0.0.1:{port}"));
+                    return;
+                }
+                tokio::time::sleep(Duration::from_millis(500)).await;
             }
-            tokio::time::sleep(Duration::from_millis(500)).await;
-        }
-    });
-    daemon::run(cfg).await
+        });
+        daemon::run(cfg).await
     }
 }
 
@@ -173,15 +185,27 @@ async fn notify_login(cfg: Config) -> Result<()> {
     let (title, body, critical) = match daemon::load_report() {
         Some(r) => {
             let t = &r.totals;
-            let when = r.generated_at.map(|d| d.format("%d/%m/%Y %H:%M").to_string()).unwrap_or_default();
+            let when = r
+                .generated_at
+                .map(|d| d.format("%d/%m/%Y %H:%M").to_string())
+                .unwrap_or_default();
             (
-                if t.suspicious_high > 0 { "⚠ Reporte del sistema: revisa archivos de riesgo alto" } else { "Reporte del sistema" }.to_string(),
+                if t.suspicious_high > 0 {
+                    "⚠ Reporte del sistema: revisa archivos de riesgo alto"
+                } else {
+                    "Reporte del sistema"
+                }
+                .to_string(),
                 format!(
                     "Último escaneo: {when}\n• {} archivos sospechosos ({} de riesgo alto)\n• {} grupos de archivos duplicados ({})\n• {} carpetas duplicadas ({})\n• {} archivos poco usados ({})\n• Espacio recuperable en cachés: {}\nDashboard: http://127.0.0.1:{}",
-                    t.suspicious, t.suspicious_high,
-                    t.duplicate_groups, model::human_bytes(t.duplicate_wasted),
-                    t.folder_groups, model::human_bytes(t.folder_wasted),
-                    t.unused, model::human_bytes(t.unused_bytes),
+                    t.suspicious,
+                    t.suspicious_high,
+                    t.duplicate_groups,
+                    model::human_bytes(t.duplicate_wasted),
+                    t.folder_groups,
+                    model::human_bytes(t.folder_wasted),
+                    t.unused,
+                    model::human_bytes(t.unused_bytes),
                     model::human_bytes(t.reclaimable_bytes),
                     cfg.port
                 ),
@@ -190,7 +214,10 @@ async fn notify_login(cfg: Config) -> Result<()> {
         }
         None => (
             "Detec-Duplicado".into(),
-            format!("Se está realizando el primer escaneo del sistema. Sigue el progreso en http://127.0.0.1:{}", cfg.port),
+            format!(
+                "Se está realizando el primer escaneo del sistema. Sigue el progreso en http://127.0.0.1:{}",
+                cfg.port
+            ),
             false,
         ),
     };
@@ -198,7 +225,10 @@ async fn notify_login(cfg: Config) -> Result<()> {
     if cfg.open_dashboard_on_login {
         let start = Instant::now();
         while start.elapsed() < Duration::from_secs(60) {
-            if tokio::net::TcpStream::connect(("127.0.0.1", cfg.port)).await.is_ok() {
+            if tokio::net::TcpStream::connect(("127.0.0.1", cfg.port))
+                .await
+                .is_ok()
+            {
                 opener::open_url(&format!("http://127.0.0.1:{}", cfg.port));
                 break;
             }
@@ -216,15 +246,26 @@ fn install() -> Result<()> {
     let cfg = Config::load()?; // crea config.toml si no existe
     if std::net::TcpStream::connect(("127.0.0.1", cfg.port)).is_err() {
         // Aplicación de ventana: el proceso nuevo no abre ninguna terminal.
-        std::process::Command::new(std::env::current_exe()?).args(["daemon", "--segundo-plano"]).spawn()?;
+        std::process::Command::new(std::env::current_exe()?)
+            .args(["daemon", "--segundo-plano"])
+            .spawn()?;
     }
     println!("Arranque automático activado:");
-    println!("  ejecutable:     {}", platform::self_exe().map(|p| p.display().to_string()).unwrap_or_default());
+    println!(
+        "  ejecutable:     {}",
+        platform::self_exe()
+            .map(|p| p.display().to_string())
+            .unwrap_or_default()
+    );
     println!("  configuración:  {}", Config::path().display());
-    println!("  funciona en segundo plano con un icono junto al reloj (clic: dashboard; clic derecho: menú)");
+    println!(
+        "  funciona en segundo plano con un icono junto al reloj (clic: dashboard; clic derecho: menú)"
+    );
     println!("  dashboard:      http://127.0.0.1:{}", cfg.port);
     println!();
-    println!("Si mueves el .exe a otra carpeta, ábrelo de nuevo desde allí para actualizar el arranque automático.");
+    println!(
+        "Si mueves el .exe a otra carpeta, ábrelo de nuevo desde allí para actualizar el arranque automático."
+    );
     Ok(())
 }
 
@@ -233,7 +274,10 @@ fn uninstall() -> Result<()> {
     platform::disable_autostart();
     let cfg = Config::load()?;
     let stopped = web::request_quit(cfg.port);
-    println!("Arranque automático desactivado{}.", if stopped { " y servicio detenido" } else { "" });
+    println!(
+        "Arranque automático desactivado{}.",
+        if stopped { " y servicio detenido" } else { "" }
+    );
     println!("El ejecutable, la configuración y los reportes se conservan en:");
     println!("  {}", config::data_dir().display());
     Ok(())
@@ -272,7 +316,10 @@ WantedBy=graphical-session.target
 
 #[cfg(not(windows))]
 fn systemctl(args: &[&str]) -> Result<()> {
-    let st = std::process::Command::new("systemctl").arg("--user").args(args).status()?;
+    let st = std::process::Command::new("systemctl")
+        .arg("--user")
+        .args(args)
+        .status()?;
     if !st.success() {
         anyhow::bail!("systemctl --user {} falló", args.join(" "));
     }
@@ -303,7 +350,9 @@ fn install() -> Result<()> {
     println!("  binario:       {}", target.display());
     println!("  configuración: {}", Config::path().display());
     println!("  servicio:      detec-duplicado.service (activo, arranca con tu sesión)");
-    println!("  al iniciar:    detec-duplicado-login.service muestra el reporte y abre el dashboard");
+    println!(
+        "  al iniciar:    detec-duplicado-login.service muestra el reporte y abre el dashboard"
+    );
     println!("  dashboard:     http://127.0.0.1:{}", Config::load()?.port);
     Ok(())
 }
@@ -311,11 +360,18 @@ fn install() -> Result<()> {
 #[cfg(not(windows))]
 fn uninstall() -> Result<()> {
     let home = dirs::home_dir().context("sin HOME")?;
-    let _ = systemctl(&["disable", "--now", "detec-duplicado.service", "detec-duplicado-login.service"]);
+    let _ = systemctl(&[
+        "disable",
+        "--now",
+        "detec-duplicado.service",
+        "detec-duplicado-login.service",
+    ]);
     for u in ["detec-duplicado.service", "detec-duplicado-login.service"] {
         let _ = std::fs::remove_file(home.join(".config/systemd/user").join(u));
     }
     let _ = systemctl(&["daemon-reload"]);
-    println!("Servicios eliminados. El binario (~/.local/bin/detec-duplicado), la configuración y los reportes se conservan.");
+    println!(
+        "Servicios eliminados. El binario (~/.local/bin/detec-duplicado), la configuración y los reportes se conservan."
+    );
     Ok(())
 }

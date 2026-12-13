@@ -38,7 +38,9 @@ pub fn atime(meta: &Metadata) -> i64 {
 
 #[cfg(not(unix))]
 fn secs(t: Option<std::time::SystemTime>) -> i64 {
-    t.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs() as i64).unwrap_or(0)
+    t.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
 }
 
 /// Identidad física del archivo (dispositivo, inodo), para no contar dos veces
@@ -70,7 +72,9 @@ pub struct Perms {
 
 /// Extensiones que Windows ejecuta directamente al hacer doble clic.
 #[cfg(windows)]
-pub const WIN_EXEC_EXT: [&str; 14] = ["exe", "scr", "com", "pif", "bat", "cmd", "vbs", "vbe", "js", "jse", "wsf", "hta", "ps1", "msi"];
+pub const WIN_EXEC_EXT: [&str; 14] = [
+    "exe", "scr", "com", "pif", "bat", "cmd", "vbs", "vbe", "js", "jse", "wsf", "hta", "ps1", "msi",
+];
 
 pub fn perms(path: &Path, meta: &Metadata) -> Perms {
     #[cfg(unix)]
@@ -91,7 +95,10 @@ pub fn perms(path: &Path, meta: &Metadata) -> Perms {
     {
         use std::os::windows::fs::MetadataExt;
         const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
-        let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+        let ext = path
+            .extension()
+            .map(|e| e.to_string_lossy().to_lowercase())
+            .unwrap_or_default();
         Perms {
             exec: WIN_EXEC_EXT.contains(&ext.as_str()),
             setuid: false,
@@ -107,7 +114,11 @@ pub fn perms(path: &Path, meta: &Metadata) -> Perms {
 /// "/node_modules/" igual en Linux y en Windows.
 pub fn norm(p: &Path) -> String {
     let s = p.to_string_lossy();
-    if cfg!(windows) { s.replace('\\', "/") } else { s.into_owned() }
+    if cfg!(windows) {
+        s.replace('\\', "/")
+    } else {
+        s.into_owned()
+    }
 }
 
 /// Ruta absoluta y sin enlaces. En Windows quita el prefijo `\\?\` que añade
@@ -130,7 +141,8 @@ pub fn canonical(p: &Path) -> PathBuf {
 /// así que nunca se analiza a sí mismo.
 pub fn self_exe() -> Option<&'static Path> {
     static E: OnceLock<Option<PathBuf>> = OnceLock::new();
-    E.get_or_init(|| std::env::current_exe().ok().map(|e| canonical(&e))).as_deref()
+    E.get_or_init(|| std::env::current_exe().ok().map(|e| canonical(&e)))
+        .as_deref()
 }
 
 /// `p` está dentro de `base`. En Windows sin distinguir mayúsculas.
@@ -153,7 +165,9 @@ pub fn under_any(p: &Path, bases: &[PathBuf]) -> bool {
 
 #[cfg(windows)]
 fn env_path(var: &str) -> Option<PathBuf> {
-    std::env::var_os(var).filter(|v| !v.is_empty()).map(PathBuf::from)
+    std::env::var_os(var)
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
 }
 
 /// Carpetas de Windows conocidas (`%SystemRoot%`, `%ProgramFiles%`…).
@@ -173,13 +187,15 @@ pub fn win_dirs() -> &'static WinDirs {
     D.get_or_init(|| {
         let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from(r"C:\Users\Default"));
         let windows = env_path("SystemRoot").unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
-        let mut program_files = vec![env_path("ProgramFiles").unwrap_or_else(|| PathBuf::from(r"C:\Program Files"))];
+        let mut program_files =
+            vec![env_path("ProgramFiles").unwrap_or_else(|| PathBuf::from(r"C:\Program Files"))];
         if let Some(p) = env_path("ProgramFiles(x86)") {
             program_files.push(p);
         }
         let local_appdata = env_path("LOCALAPPDATA").unwrap_or_else(|| home.join(r"AppData\Local"));
         WinDirs {
-            program_data: env_path("ProgramData").unwrap_or_else(|| PathBuf::from(r"C:\ProgramData")),
+            program_data: env_path("ProgramData")
+                .unwrap_or_else(|| PathBuf::from(r"C:\ProgramData")),
             temp: env_path("TEMP").unwrap_or_else(|| local_appdata.join("Temp")),
             appdata: env_path("APPDATA").unwrap_or_else(|| home.join(r"AppData\Roaming")),
             local_appdata,
@@ -203,7 +219,18 @@ pub fn system_prefixes() -> &'static [PathBuf] {
         }
         #[cfg(not(windows))]
         {
-            ["/usr", "/opt", "/etc", "/boot", "/var/lib/pacman", "/var/lib/flatpak", "/lib"].iter().map(PathBuf::from).collect()
+            [
+                "/usr",
+                "/opt",
+                "/etc",
+                "/boot",
+                "/var/lib/pacman",
+                "/var/lib/flatpak",
+                "/lib",
+            ]
+            .iter()
+            .map(PathBuf::from)
+            .collect()
         }
     })
 }
@@ -217,7 +244,9 @@ pub fn is_privileged() -> bool {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
-        std::fs::metadata("/proc/self").map(|m| m.uid() == 0).unwrap_or(false)
+        std::fs::metadata("/proc/self")
+            .map(|m| m.uid() == 0)
+            .unwrap_or(false)
     }
     #[cfg(windows)]
     {
@@ -263,8 +292,9 @@ pub fn init_console(has_command: bool) {
     #[cfg(windows)]
     {
         use windows_sys::Win32::System::Console::{
-            ATTACH_PARENT_PROCESS, AttachConsole, ENABLE_VIRTUAL_TERMINAL_PROCESSING, GetConsoleMode, GetStdHandle,
-            STD_ERROR_HANDLE, STD_OUTPUT_HANDLE, SetConsoleMode, SetConsoleOutputCP,
+            ATTACH_PARENT_PROCESS, AttachConsole, ENABLE_VIRTUAL_TERMINAL_PROCESSING,
+            GetConsoleMode, GetStdHandle, STD_ERROR_HANDLE, STD_OUTPUT_HANDLE, SetConsoleMode,
+            SetConsoleOutputCP,
         };
         if !has_command {
             return;
@@ -296,7 +326,16 @@ pub fn desktop_notify(title: &str, body: &str, critical: bool) {
     #[cfg(not(windows))]
     {
         let _ = std::process::Command::new("notify-send")
-            .args(["-a", "Detec-Duplicado", "-i", "security-medium", "-u", if critical { "critical" } else { "normal" }, title, body])
+            .args([
+                "-a",
+                "Detec-Duplicado",
+                "-i",
+                "security-medium",
+                "-u",
+                if critical { "critical" } else { "normal" },
+                title,
+                body,
+            ])
             .spawn();
     }
     #[cfg(windows)]
@@ -309,7 +348,8 @@ pub fn desktop_notify(title: &str, body: &str, critical: bool) {
 mod autostart {
     use anyhow::{Result, bail};
     use windows_sys::Win32::System::Registry::{
-        HKEY, HKEY_CURRENT_USER, KEY_SET_VALUE, REG_SZ, RegCloseKey, RegDeleteValueW, RegOpenKeyExW, RegSetValueExW,
+        HKEY, HKEY_CURRENT_USER, KEY_SET_VALUE, REG_SZ, RegCloseKey, RegDeleteValueW,
+        RegOpenKeyExW, RegSetValueExW,
     };
 
     const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
@@ -321,7 +361,15 @@ mod autostart {
 
     fn open() -> Result<HKEY> {
         let mut key: HKEY = std::ptr::null_mut();
-        let rc = unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, wide(RUN_KEY).as_ptr(), 0, KEY_SET_VALUE, &mut key) };
+        let rc = unsafe {
+            RegOpenKeyExW(
+                HKEY_CURRENT_USER,
+                wide(RUN_KEY).as_ptr(),
+                0,
+                KEY_SET_VALUE,
+                &mut key,
+            )
+        };
         if rc != 0 {
             bail!("no se pudo abrir la clave de inicio del registro (código {rc})");
         }
@@ -332,7 +380,14 @@ mod autostart {
         let key = open()?;
         let data = wide(command);
         let rc = unsafe {
-            RegSetValueExW(key, wide(VALUE).as_ptr(), 0, REG_SZ, data.as_ptr() as *const u8, (data.len() * 2) as u32)
+            RegSetValueExW(
+                key,
+                wide(VALUE).as_ptr(),
+                0,
+                REG_SZ,
+                data.as_ptr() as *const u8,
+                (data.len() * 2) as u32,
+            )
         };
         unsafe { RegCloseKey(key) };
         if rc != 0 {

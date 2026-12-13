@@ -17,6 +17,8 @@ cargo build --release --target x86_64-pc-windows-gnu    # Windows .exe (needs th
 journalctl --user -u detec-duplicado -f
 ```
 
+CI (`.github/workflows/ci.yml`) runs `cargo fmt --check`, `cargo check`/`test` and both release builds with `--locked`, so run `cargo fmt` before committing. `release.yml` publishes `detec-duplicado.exe` + `SHA256SUMS.txt` when a `vX.Y.Z` tag matching the `Cargo.toml` version is pushed. The exe is not Authenticode-signed; see `docs/CODE-SIGNING.md` before adding signing.
+
 There is no test suite. To verify a change, build fixture trees in the scratchpad (duplicates, `cp -r` folder copies, scripts with `/dev/tcp/`, hidden ELF copies, `truncate -s 200M` plus `touch -d` old files) and run `scan` on them. Note that `scan` overwrites the real `~/.local/share/detec-duplicado/report.json` that the daemon and the login notification use.
 
 To check the Windows build, run the `.exe` under Wine on a fixture tree (`wine detec-duplicado.exe scan 'Z:\path'`). It keeps its own config and report next to the exe, so it does not touch the Linux report. Set `port` in that config to something other than 7878 before starting its `daemon`, because the Linux service already uses 7878.

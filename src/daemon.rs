@@ -67,7 +67,9 @@ impl AppState {
         if matches!(ev, LiveEvent::ScanProgress { .. }) {
             *self.progress.lock().unwrap() = Some(ev.clone());
         }
-        let Ok(json) = serde_json::to_string(&ev) else { return };
+        let Ok(json) = serde_json::to_string(&ev) else {
+            return;
+        };
         if !matches!(ev, LiveEvent::ScanProgress { .. }) {
             let mut r = self.recent.lock().unwrap();
             r.push_back(json.clone());
@@ -112,15 +114,25 @@ impl AppState {
                 r.totals.suspicious = r.totals.suspicious.saturating_sub(1);
             }
             drop(r);
-            self.emit(LiveEvent::FileActivity { at: chrono::Local::now(), path: path.into(), kind: "eliminado".into() });
+            self.emit(LiveEvent::FileActivity {
+                at: chrono::Local::now(),
+                path: path.into(),
+                kind: "eliminado".into(),
+            });
             return;
         };
         if !meta.is_file() {
             return;
         }
-        self.emit(LiveEvent::FileActivity { at: chrono::Local::now(), path: path.into(), kind: "creado/modificado".into() });
+        self.emit(LiveEvent::FileActivity {
+            at: chrono::Local::now(),
+            path: path.into(),
+            kind: "creado/modificado".into(),
+        });
 
-        if let Some(finding) = suspicious::analyze(path, &meta, &self.ctx, self.cfg.suspicious_min_score) {
+        if let Some(finding) =
+            suspicious::analyze(path, &meta, &self.ctx, self.cfg.suspicious_min_score)
+        {
             {
                 let mut r = self.report.write().unwrap();
                 let existed = r.suspicious.iter().any(|s| s.path == path);
@@ -134,14 +146,24 @@ impl AppState {
                 }
             }
             if finding.severity >= Severity::Media {
-                let first = finding.reasons.first().map(|r| r.title.clone()).unwrap_or_default();
+                let first = finding
+                    .reasons
+                    .first()
+                    .map(|r| r.title.clone())
+                    .unwrap_or_default();
                 desktop_notify(
-                    &format!("Archivo sospechoso ({:?}, {}/100)", finding.severity, finding.score),
+                    &format!(
+                        "Archivo sospechoso ({:?}, {}/100)",
+                        finding.severity, finding.score
+                    ),
                     &format!("{}\n{}", path.display(), first),
                     finding.severity == Severity::Alta,
                 );
             }
-            self.emit(LiveEvent::NewSuspicious { at: chrono::Local::now(), finding });
+            self.emit(LiveEvent::NewSuspicious {
+                at: chrono::Local::now(),
+                finding,
+            });
         }
 
         let size = meta.len();
@@ -151,7 +173,12 @@ impl AppState {
         let candidates: Vec<PathBuf> = {
             let mut idx = self.size_index.lock().unwrap();
             let list = idx.entry(size).or_default();
-            let c = list.iter().filter(|p| p.as_path() != path).take(8).cloned().collect();
+            let c = list
+                .iter()
+                .filter(|p| p.as_path() != path)
+                .take(8)
+                .cloned()
+                .collect();
             if !list.iter().any(|p| p == path) {
                 list.push(path.to_path_buf());
             }
@@ -160,7 +187,9 @@ impl AppState {
         if candidates.is_empty() {
             return;
         }
-        let Some(h) = crate::hashing::hash_file(path) else { return };
+        let Some(h) = crate::hashing::hash_file(path) else {
+            return;
+        };
         for c in candidates {
             if crate::hashing::hash_file(&c) == Some(h) {
                 let hex = hex::encode(h);
@@ -188,7 +217,12 @@ impl AppState {
                     }
                     r.totals.duplicate_wasted += size;
                 }
-                self.emit(LiveEvent::NewDuplicate { at: chrono::Local::now(), path: path.into(), duplicate_of: c, size });
+                self.emit(LiveEvent::NewDuplicate {
+                    at: chrono::Local::now(),
+                    path: path.into(),
+                    duplicate_of: c,
+                    size,
+                });
                 break;
             }
         }
@@ -222,8 +256,14 @@ fn start_watcher(state: Arc<AppState>) {
                 continue;
             }
             let mut n = 0;
-            for e in walkdir::WalkDir::new(root).follow_links(false).into_iter().filter_map(|e| e.ok()) {
-                if e.file_type().is_dir() && watcher.watch(e.path(), RecursiveMode::NonRecursive).is_ok() {
+            for e in walkdir::WalkDir::new(root)
+                .follow_links(false)
+                .into_iter()
+                .filter_map(|e| e.ok())
+            {
+                if e.file_type().is_dir()
+                    && watcher.watch(e.path(), RecursiveMode::NonRecursive).is_ok()
+                {
                     n += 1;
                     if n >= MAX_DIRS_PER_ROOT {
                         break;
@@ -238,7 +278,10 @@ fn start_watcher(state: Arc<AppState>) {
         loop {
             match rx.recv_timeout(Duration::from_secs(1)) {
                 Ok(Ok(ev)) => {
-                    if matches!(ev.kind, EventKind::Create(_) | EventKind::Modify(_) | EventKind::Remove(_)) {
+                    if matches!(
+                        ev.kind,
+                        EventKind::Create(_) | EventKind::Modify(_) | EventKind::Remove(_)
+                    ) {
                         for p in ev.paths {
                             // Carpeta nueva: también se vigila.
                             if matches!(ev.kind, EventKind::Create(_)) && p.is_dir() {
@@ -286,7 +329,10 @@ async fn scan_loop(state: Arc<AppState>) {
             if t.suspicious_high > 0 {
                 desktop_notify(
                     "Escaneo completo: hay archivos de riesgo alto",
-                    &format!("{} sospechosos ({} de riesgo alto). Abre el dashboard: http://127.0.0.1:{}", t.suspicious, t.suspicious_high, state.cfg.port),
+                    &format!(
+                        "{} sospechosos ({} de riesgo alto). Abre el dashboard: http://127.0.0.1:{}",
+                        t.suspicious, t.suspicious_high, state.cfg.port
+                    ),
                     true,
                 );
             }

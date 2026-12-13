@@ -10,8 +10,8 @@ use std::sync::{Mutex, OnceLock};
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::Shell::{
-    NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_TIP, NIIF_INFO, NIIF_WARNING, NIM_ADD, NIM_DELETE, NIM_MODIFY,
-    NOTIFYICONDATAW, Shell_NotifyIconW,
+    NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_TIP, NIIF_INFO, NIIF_WARNING, NIM_ADD, NIM_DELETE,
+    NIM_MODIFY, NOTIFYICONDATAW, Shell_NotifyIconW,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
@@ -46,7 +46,10 @@ fn fill(buf: &mut [u16], s: &str) {
 }
 
 fn dashboard() {
-    crate::opener::open_url(&format!("http://127.0.0.1:{}", PORT.load(Ordering::Relaxed)));
+    crate::opener::open_url(&format!(
+        "http://127.0.0.1:{}",
+        PORT.load(Ordering::Relaxed)
+    ));
 }
 
 /// Arranca el icono de la bandeja en su propio hilo (con su bucle de mensajes).
@@ -59,7 +62,10 @@ pub fn start(port: u16, on_scan: impl Fn() + Send + Sync + 'static) {
 /// Muestra una notificación en el globo del icono. Si el icono no está activo
 /// (por ejemplo, en un comando de consola) no hace nada.
 pub fn notify(title: &str, body: &str, critical: bool) {
-    PENDING.lock().unwrap().push_back((title.to_string(), body.to_string(), critical));
+    PENDING
+        .lock()
+        .unwrap()
+        .push_back((title.to_string(), body.to_string(), critical));
     let hwnd = HWND_PTR.load(Ordering::Acquire);
     if !hwnd.is_null() {
         unsafe {
@@ -94,7 +100,9 @@ unsafe fn add_icon(hwnd: HWND) {
 
 unsafe fn show_pending(hwnd: HWND) {
     loop {
-        let Some((title, body, critical)) = PENDING.lock().unwrap().pop_front() else { break };
+        let Some((title, body, critical)) = PENDING.lock().unwrap().pop_front() else {
+            break;
+        };
         unsafe {
             let mut nid = base_data(hwnd);
             nid.uFlags = NIF_INFO;
@@ -121,7 +129,15 @@ unsafe fn show_menu(hwnd: HWND) {
         GetCursorPos(&mut pt);
         // Necesario para que el menú se cierre al hacer clic fuera.
         SetForegroundWindow(hwnd);
-        let cmd = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_NONOTIFY, pt.x, pt.y, 0, hwnd, null());
+        let cmd = TrackPopupMenu(
+            menu,
+            TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_NONOTIFY,
+            pt.x,
+            pt.y,
+            0,
+            hwnd,
+            null(),
+        );
         DestroyMenu(menu);
         match cmd as usize {
             ID_OPEN => dashboard(),
@@ -184,7 +200,20 @@ unsafe fn run() {
         RegisterClassW(&wc);
         let _ = TASKBAR_CREATED.set(RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()));
         // Ventana invisible que solo recibe los mensajes del icono.
-        let hwnd = CreateWindowExW(0, class.as_ptr(), class.as_ptr(), 0, 0, 0, 0, 0, null_mut(), null_mut(), hinst, null());
+        let hwnd = CreateWindowExW(
+            0,
+            class.as_ptr(),
+            class.as_ptr(),
+            0,
+            0,
+            0,
+            0,
+            0,
+            null_mut(),
+            null_mut(),
+            hinst,
+            null(),
+        );
         if hwnd.is_null() {
             return;
         }

@@ -22,7 +22,10 @@ const INDEX: &str = include_str!("dashboard.html");
 /// rebinding) y las acciones POST deben llevar la cabecera X-Detec (una web
 /// externa no puede añadirla sin una preflight CORS que nunca aprobamos).
 fn guard(headers: &HeaderMap, is_post: bool) -> Result<(), StatusCode> {
-    let host = headers.get(header::HOST).and_then(|h| h.to_str().ok()).unwrap_or("");
+    let host = headers
+        .get(header::HOST)
+        .and_then(|h| h.to_str().ok())
+        .unwrap_or("");
     let host_name = host.rsplit_once(':').map(|(h, _)| h).unwrap_or(host);
     if !matches!(host_name, "127.0.0.1" | "localhost" | "[::1]") {
         return Err(StatusCode::FORBIDDEN);
@@ -69,7 +72,9 @@ async fn events(State(st): State<Arc<AppState>>, headers: HeaderMap) -> Response
     let stream = futures_util::stream::iter(recent)
         .chain(live)
         .map(|s| Ok::<_, Infallible>(Event::default().data(s)));
-    Sse::new(stream).keep_alive(KeepAlive::default()).into_response()
+    Sse::new(stream)
+        .keep_alive(KeepAlive::default())
+        .into_response()
 }
 
 async fn scan(State(st): State<Arc<AppState>>, headers: HeaderMap) -> Response {
@@ -88,7 +93,11 @@ struct PathBody {
     path: PathBuf,
 }
 
-async fn ignore(State(st): State<Arc<AppState>>, headers: HeaderMap, Json(b): Json<PathBody>) -> Response {
+async fn ignore(
+    State(st): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(b): Json<PathBody>,
+) -> Response {
     if let Err(c) = guard(&headers, true) {
         return c.into_response();
     }
@@ -109,7 +118,11 @@ async fn open(headers: HeaderMap, Json(b): Json<PathBody>) -> Response {
         Ok(Ok(())) => StatusCode::NO_CONTENT.into_response(),
         Ok(Err(e)) => {
             eprintln!("[web] no se pudo abrir el gestor de archivos: {e:#}");
-            (StatusCode::INTERNAL_SERVER_ERROR, format!("No se pudo abrir el gestor de archivos: {e}")).into_response()
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                format!("No se pudo abrir el gestor de archivos: {e}"),
+            )
+                .into_response()
         }
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
@@ -131,9 +144,13 @@ async fn quit(headers: HeaderMap) -> Response {
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn request_quit(port: u16) -> bool {
     use std::io::{Read, Write};
-    let Ok(mut s) = std::net::TcpStream::connect(("127.0.0.1", port)) else { return false };
+    let Ok(mut s) = std::net::TcpStream::connect(("127.0.0.1", port)) else {
+        return false;
+    };
     let _ = s.set_read_timeout(Some(std::time::Duration::from_secs(3)));
-    let req = format!("POST /api/quit HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nX-Detec: 1\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+    let req = format!(
+        "POST /api/quit HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nX-Detec: 1\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+    );
     if s.write_all(req.as_bytes()).is_err() {
         return false;
     }

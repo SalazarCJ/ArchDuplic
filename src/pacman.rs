@@ -8,7 +8,9 @@ pub fn owned_binaries() -> Option<HashSet<PathBuf>> {
     let dir = std::fs::read_dir("/var/lib/pacman/local").ok()?;
     let mut set = HashSet::new();
     for entry in dir.flatten() {
-        let Ok(text) = std::fs::read_to_string(entry.path().join("files")) else { continue };
+        let Ok(text) = std::fs::read_to_string(entry.path().join("files")) else {
+            continue;
+        };
         let mut in_files = false;
         for line in text.lines() {
             if line.starts_with('%') {

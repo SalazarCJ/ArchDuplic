@@ -7,10 +7,10 @@
 use crate::config::Config;
 use crate::hashing::{HashCache, partial_hash};
 use crate::model::*;
+use crate::platform;
 use crate::suspicious::{self, Context};
 use rayon::prelude::*;
 use std::collections::{HashMap, HashSet};
-use crate::platform;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -52,81 +52,155 @@ struct Location {
 
 #[cfg(windows)]
 fn locations(home: &Path) -> Vec<Location> {
-    let l = |name, path: PathBuf, explanation, suggestion| Location { name, path, explanation, suggestion, size: 0, files: 0 };
+    let l = |name, path: PathBuf, explanation, suggestion| Location {
+        name,
+        path,
+        explanation,
+        suggestion,
+        size: 0,
+        files: 0,
+    };
     let d = platform::win_dirs();
     let mut v = vec![
-        l("Archivos temporales de tu usuario (%TEMP%)", d.temp.clone(),
-          "Los programas e instaladores dejan aquí archivos temporales que a menudo no borran al terminar. Lo que no esté en uso se puede eliminar sin riesgo.",
-          "Configuración → Sistema → Almacenamiento → Archivos temporales (o Win+R, escribe %temp% y borra lo que no esté en uso)"),
-        l("Archivos temporales de Windows", d.windows.join("Temp"),
-          "Temporales de servicios del sistema e instalaciones. Se regeneran si hacen falta.",
-          "Ejecuta 'cleanmgr' (Liberador de espacio en disco) como administrador"),
-        l("Descargas de Windows Update", d.windows.join(r"SoftwareDistribution\Download"),
-          "Paquetes de actualizaciones que ya se instalaron. Windows los vuelve a descargar si los necesita.",
-          "Configuración → Sistema → Almacenamiento → Archivos temporales → 'Limpieza de Windows Update'"),
-        l("Volcados de memoria", d.windows.join("Minidump"),
-          "Copias de la memoria de cuando Windows se cerró con pantalla azul. Solo sirven para diagnosticar esos fallos.",
-          "cleanmgr como administrador → 'Archivos de volcado de memoria de errores del sistema'"),
-        l("Volcados de programas que fallaron", d.local_appdata.join("CrashDumps"),
-          "Copias de la memoria de programas que se cerraron inesperadamente. Solo sirven para depurar esos fallos.",
-          "Puedes borrar el contenido de la carpeta"),
-        l("Caché de npm", d.local_appdata.join("npm-cache"),
-          "Paquetes de npm descargados. Se vuelven a descargar si hacen falta.",
-          "npm cache clean --force"),
-        l("Caché de pip", d.local_appdata.join(r"pip\Cache"),
-          "Paquetes de Python descargados por pip.",
-          "pip cache purge"),
-        l("Caché de Cargo (Rust)", home.join(r".cargo\registry"),
-          "Código fuente descargado de crates. Cargo lo vuelve a descargar cuando lo necesita.",
-          "cargo install cargo-cache && cargo cache --autoclean"),
-        l("Caché de Go", home.join(r"go\pkg\mod\cache"),
-          "Módulos de Go descargados.",
-          "go clean -modcache"),
+        l(
+            "Archivos temporales de tu usuario (%TEMP%)",
+            d.temp.clone(),
+            "Los programas e instaladores dejan aquí archivos temporales que a menudo no borran al terminar. Lo que no esté en uso se puede eliminar sin riesgo.",
+            "Configuración → Sistema → Almacenamiento → Archivos temporales (o Win+R, escribe %temp% y borra lo que no esté en uso)",
+        ),
+        l(
+            "Archivos temporales de Windows",
+            d.windows.join("Temp"),
+            "Temporales de servicios del sistema e instalaciones. Se regeneran si hacen falta.",
+            "Ejecuta 'cleanmgr' (Liberador de espacio en disco) como administrador",
+        ),
+        l(
+            "Descargas de Windows Update",
+            d.windows.join(r"SoftwareDistribution\Download"),
+            "Paquetes de actualizaciones que ya se instalaron. Windows los vuelve a descargar si los necesita.",
+            "Configuración → Sistema → Almacenamiento → Archivos temporales → 'Limpieza de Windows Update'",
+        ),
+        l(
+            "Volcados de memoria",
+            d.windows.join("Minidump"),
+            "Copias de la memoria de cuando Windows se cerró con pantalla azul. Solo sirven para diagnosticar esos fallos.",
+            "cleanmgr como administrador → 'Archivos de volcado de memoria de errores del sistema'",
+        ),
+        l(
+            "Volcados de programas que fallaron",
+            d.local_appdata.join("CrashDumps"),
+            "Copias de la memoria de programas que se cerraron inesperadamente. Solo sirven para depurar esos fallos.",
+            "Puedes borrar el contenido de la carpeta",
+        ),
+        l(
+            "Caché de npm",
+            d.local_appdata.join("npm-cache"),
+            "Paquetes de npm descargados. Se vuelven a descargar si hacen falta.",
+            "npm cache clean --force",
+        ),
+        l(
+            "Caché de pip",
+            d.local_appdata.join(r"pip\Cache"),
+            "Paquetes de Python descargados por pip.",
+            "pip cache purge",
+        ),
+        l(
+            "Caché de Cargo (Rust)",
+            home.join(r".cargo\registry"),
+            "Código fuente descargado de crates. Cargo lo vuelve a descargar cuando lo necesita.",
+            "cargo install cargo-cache && cargo cache --autoclean",
+        ),
+        l(
+            "Caché de Go",
+            home.join(r"go\pkg\mod\cache"),
+            "Módulos de Go descargados.",
+            "go clean -modcache",
+        ),
     ];
     for drive in platform::fixed_drives() {
-        v.push(l("Papelera de reciclaje", drive.join("$Recycle.Bin"),
-          "Archivos que ya enviaste a la papelera: siguen ocupando espacio hasta que la vacías.",
-          "Clic derecho en la Papelera de reciclaje → Vaciar papelera de reciclaje"));
+        v.push(l(
+            "Papelera de reciclaje",
+            drive.join("$Recycle.Bin"),
+            "Archivos que ya enviaste a la papelera: siguen ocupando espacio hasta que la vacías.",
+            "Clic derecho en la Papelera de reciclaje → Vaciar papelera de reciclaje",
+        ));
     }
     v
 }
 
 #[cfg(not(windows))]
 fn locations(home: &Path) -> Vec<Location> {
-    let l = |name, path: PathBuf, explanation, suggestion| Location { name, path, explanation, suggestion, size: 0, files: 0 };
+    let l = |name, path: PathBuf, explanation, suggestion| Location {
+        name,
+        path,
+        explanation,
+        suggestion,
+        size: 0,
+        files: 0,
+    };
     vec![
-        l("Caché de paquetes de pacman", "/var/cache/pacman/pkg".into(),
-          "pacman guarda aquí una copia de cada versión de paquete que has instalado. Solo sirven para hacer 'downgrade'; las versiones antiguas no son necesarias para que el sistema funcione.",
-          "sudo paccache -rk1   (conserva solo la última versión; paquete pacman-contrib)"),
-        l("Caché de usuario (~/.cache)", home.join(".cache"),
-          "Las aplicaciones guardan aquí datos temporales (miniaturas, cachés de navegador, compilaciones de AUR...). Se regeneran solos si se borran.",
-          "Revisa las subcarpetas más grandes con: du -sh ~/.cache/* | sort -h"),
-        l("Papelera", home.join(".local/share/Trash"),
-          "Archivos que ya enviaste a la papelera: siguen ocupando espacio hasta que la vacías.",
-          "Vacía la papelera desde tu gestor de archivos o con: gio trash --empty"),
-        l("Registros del sistema (journal)", "/var/log/journal".into(),
-          "Historial de logs de systemd. Los registros antiguos rara vez se consultan.",
-          "sudo journalctl --vacuum-size=200M"),
-        l("Volcados de memoria (core dumps)", "/var/lib/systemd/coredump".into(),
-          "Copias de la memoria de programas que se cerraron inesperadamente. Solo sirven para depurar esos fallos.",
-          "sudo rm /var/lib/systemd/coredump/*   (o coredumpctl para revisarlos antes)"),
-        l("Caché de Cargo (Rust)", home.join(".cargo/registry"),
-          "Código fuente descargado de crates. Cargo lo vuelve a descargar cuando lo necesita.",
-          "cargo install cargo-cache && cargo cache --autoclean"),
-        l("Caché de npm", home.join(".npm"),
-          "Paquetes de npm descargados. Se vuelven a descargar si hacen falta.",
-          "npm cache clean --force"),
-        l("Caché de pip", home.join(".cache/pip"),
-          "Paquetes de Python descargados por pip.",
-          "pip cache purge"),
-        l("Caché de Go", home.join("go/pkg/mod/cache"),
-          "Módulos de Go descargados.",
-          "go clean -modcache"),
+        l(
+            "Caché de paquetes de pacman",
+            "/var/cache/pacman/pkg".into(),
+            "pacman guarda aquí una copia de cada versión de paquete que has instalado. Solo sirven para hacer 'downgrade'; las versiones antiguas no son necesarias para que el sistema funcione.",
+            "sudo paccache -rk1   (conserva solo la última versión; paquete pacman-contrib)",
+        ),
+        l(
+            "Caché de usuario (~/.cache)",
+            home.join(".cache"),
+            "Las aplicaciones guardan aquí datos temporales (miniaturas, cachés de navegador, compilaciones de AUR...). Se regeneran solos si se borran.",
+            "Revisa las subcarpetas más grandes con: du -sh ~/.cache/* | sort -h",
+        ),
+        l(
+            "Papelera",
+            home.join(".local/share/Trash"),
+            "Archivos que ya enviaste a la papelera: siguen ocupando espacio hasta que la vacías.",
+            "Vacía la papelera desde tu gestor de archivos o con: gio trash --empty",
+        ),
+        l(
+            "Registros del sistema (journal)",
+            "/var/log/journal".into(),
+            "Historial de logs de systemd. Los registros antiguos rara vez se consultan.",
+            "sudo journalctl --vacuum-size=200M",
+        ),
+        l(
+            "Volcados de memoria (core dumps)",
+            "/var/lib/systemd/coredump".into(),
+            "Copias de la memoria de programas que se cerraron inesperadamente. Solo sirven para depurar esos fallos.",
+            "sudo rm /var/lib/systemd/coredump/*   (o coredumpctl para revisarlos antes)",
+        ),
+        l(
+            "Caché de Cargo (Rust)",
+            home.join(".cargo/registry"),
+            "Código fuente descargado de crates. Cargo lo vuelve a descargar cuando lo necesita.",
+            "cargo install cargo-cache && cargo cache --autoclean",
+        ),
+        l(
+            "Caché de npm",
+            home.join(".npm"),
+            "Paquetes de npm descargados. Se vuelven a descargar si hacen falta.",
+            "npm cache clean --force",
+        ),
+        l(
+            "Caché de pip",
+            home.join(".cache/pip"),
+            "Paquetes de Python descargados por pip.",
+            "pip cache purge",
+        ),
+        l(
+            "Caché de Go",
+            home.join("go/pkg/mod/cache"),
+            "Módulos de Go descargados.",
+            "go clean -modcache",
+        ),
     ]
 }
 
 fn now_secs() -> i64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
 }
 
 use platform::is_system;
@@ -136,15 +210,25 @@ fn dev_hint(paths: &[PathBuf]) -> Option<&'static str> {
     let all = |needle: &str| s.iter().all(|p| p.contains(needle));
     let any = |needle: &str| s.iter().any(|p| p.contains(needle));
     if any("/node_modules/") {
-        Some("Están dentro de node_modules: cada proyecto de Node descarga su propia copia de las dependencias. Se pueden regenerar con 'npm install'; borrar node_modules de proyectos que ya no usas libera espacio sin riesgo.")
+        Some(
+            "Están dentro de node_modules: cada proyecto de Node descarga su propia copia de las dependencias. Se pueden regenerar con 'npm install'; borrar node_modules de proyectos que ya no usas libera espacio sin riesgo.",
+        )
     } else if any("/target/") && any("/.rustup/") == false && all("/target/") {
-        Some("Son artefactos de compilación de proyectos Rust (carpeta target/). 'cargo clean' en proyectos inactivos los elimina; se regeneran al compilar.")
+        Some(
+            "Son artefactos de compilación de proyectos Rust (carpeta target/). 'cargo clean' en proyectos inactivos los elimina; se regeneran al compilar.",
+        )
     } else if any("/.venv/") || any("/site-packages/") {
-        Some("Son dependencias de entornos virtuales de Python: cada entorno guarda su propia copia.")
+        Some(
+            "Son dependencias de entornos virtuales de Python: cada entorno guarda su propia copia.",
+        )
     } else if any("/.git/") {
-        Some("Son objetos internos de repositorios git (clones del mismo proyecto). No los borres a mano: elimina el clon que sobre completo.")
+        Some(
+            "Son objetos internos de repositorios git (clones del mismo proyecto). No los borres a mano: elimina el clon que sobre completo.",
+        )
     } else if any("/steamapps/") || any("/Steam/") {
-        Some("Son archivos de juegos/Proton de Steam; Steam los gestiona y puede volver a descargarlos.")
+        Some(
+            "Son archivos de juegos/Proton de Steam; Steam los gestiona y puede volver a descargarlos.",
+        )
     } else {
         None
     }
@@ -154,17 +238,38 @@ fn choose_keep(paths: &[PathBuf]) -> PathBuf {
     let penalty = |p: &Path| {
         let s = platform::norm(p);
         let mut v = s.len() as i64;
-        for bad in ["/Downloads/", "/Descargas/", "/.cache/", "/Trash/", "/tmp/", "/Temp/", "/$Recycle.Bin/", "copy", "copia", "(1)", "(2)", ".bak"] {
+        for bad in [
+            "/Downloads/",
+            "/Descargas/",
+            "/.cache/",
+            "/Trash/",
+            "/tmp/",
+            "/Temp/",
+            "/$Recycle.Bin/",
+            "copy",
+            "copia",
+            "(1)",
+            "(2)",
+            ".bak",
+        ] {
             if s.contains(bad) {
                 v += 1000;
             }
         }
         v
     };
-    paths.iter().min_by_key(|p| penalty(p)).cloned().unwrap_or_default()
+    paths
+        .iter()
+        .min_by_key(|p| penalty(p))
+        .cloned()
+        .unwrap_or_default()
 }
 
-pub fn run_scan(cfg: &Config, ignored: &HashSet<PathBuf>, emit: &(dyn Fn(LiveEvent) + Sync)) -> ScanOutput {
+pub fn run_scan(
+    cfg: &Config,
+    ignored: &HashSet<PathBuf>,
+    emit: &(dyn Fn(LiveEvent) + Sync),
+) -> ScanOutput {
     let started = Instant::now();
     let home = dirs::home_dir().unwrap_or_default();
     let mut stats = Stats {
@@ -196,11 +301,20 @@ pub fn run_scan(cfg: &Config, ignored: &HashSet<PathBuf>, emit: &(dyn Fn(LiveEve
             };
             let depth = entry.depth();
             stack.truncate(depth);
-            let parent = if depth > 0 { stack.get(depth - 1).copied() } else { None };
+            let parent = if depth > 0 {
+                stack.get(depth - 1).copied()
+            } else {
+                None
+            };
             let ft = entry.file_type();
             if ft.is_dir() {
                 let idx = dirs.len() as u32;
-                dirs.push(DirRec { path: entry.path().to_path_buf(), parent, files: vec![], subdirs: vec![] });
+                dirs.push(DirRec {
+                    path: entry.path().to_path_buf(),
+                    parent,
+                    files: vec![],
+                    subdirs: vec![],
+                });
                 if let Some(p) = parent {
                     dirs[p as usize].subdirs.push(idx);
                 }
@@ -224,7 +338,11 @@ pub fn run_scan(cfg: &Config, ignored: &HashSet<PathBuf>, emit: &(dyn Fn(LiveEve
                     }
                 }
                 let name = entry.file_name().to_string_lossy();
-                if (name.ends_with('~') || name.ends_with(".bak") || name.ends_with(".old") || name.ends_with(".swp") || name.ends_with(".tmp"))
+                if (name.ends_with('~')
+                    || name.ends_with(".bak")
+                    || name.ends_with(".old")
+                    || name.ends_with(".swp")
+                    || name.ends_with(".tmp"))
                     && now - platform::mtime(&meta) > 30 * 86400
                 {
                     temp_backup.0 += size;
@@ -251,7 +369,11 @@ pub fn run_scan(cfg: &Config, ignored: &HashSet<PathBuf>, emit: &(dyn Fn(LiveEve
                         phase: "Recorriendo el sistema".into(),
                         files: stats.files,
                         bytes: stats.bytes,
-                        detail: entry.path().parent().map(|p| p.display().to_string()).unwrap_or_default(),
+                        detail: entry
+                            .path()
+                            .parent()
+                            .map(|p| p.display().to_string())
+                            .unwrap_or_default(),
                     });
                 }
             }
@@ -259,7 +381,12 @@ pub fn run_scan(cfg: &Config, ignored: &HashSet<PathBuf>, emit: &(dyn Fn(LiveEve
     }
 
     // ---------- 2. Sospechosos (en paralelo) ----------
-    emit(LiveEvent::ScanProgress { phase: "Analizando archivos sospechosos".into(), files: stats.files, bytes: stats.bytes, detail: String::new() });
+    emit(LiveEvent::ScanProgress {
+        phase: "Analizando archivos sospechosos".into(),
+        files: stats.files,
+        bytes: stats.bytes,
+        detail: String::new(),
+    });
     let ctx = Context::new(cfg.malware_hashes_file.as_deref());
     let mut suspicious: Vec<SuspiciousFile> = files
         .par_iter()
@@ -312,19 +439,30 @@ pub fn run_scan(cfg: &Config, ignored: &HashSet<PathBuf>, emit: &(dyn Fn(LiveEve
         .map(|&i| {
             let f = &files[i as usize];
             progress("Comparando archivos del mismo tamaño");
-            let p = if f.size > 32 * 1024 { partial_hash(&f.path, f.size) } else { Some([0; 32]) };
+            let p = if f.size > 32 * 1024 {
+                partial_hash(&f.path, f.size)
+            } else {
+                Some([0; 32])
+            };
             (i, p)
         })
         .collect();
     let mut by_partial: HashMap<(u64, [u8; 32]), Vec<u32>> = HashMap::new();
     for (i, p) in partials {
         if let Some(p) = p {
-            by_partial.entry((files[i as usize].size, p)).or_default().push(i);
+            by_partial
+                .entry((files[i as usize].size, p))
+                .or_default()
+                .push(i);
         } else {
             stats.unreadable += 1;
         }
     }
-    let to_full: Vec<u32> = by_partial.into_values().filter(|v| v.len() >= 2).flatten().collect();
+    let to_full: Vec<u32> = by_partial
+        .into_values()
+        .filter(|v| v.len() >= 2)
+        .flatten()
+        .collect();
     done.store(0, Ordering::Relaxed);
     let full: Vec<(u32, Option<[u8; 32]>)> = to_full
         .par_iter()
@@ -359,7 +497,12 @@ pub fn run_scan(cfg: &Config, ignored: &HashSet<PathBuf>, emit: &(dyn Fn(LiveEve
     }
 
     // ---------- 4. Carpetas duplicadas (hash Merkle, de hojas a raíz) ----------
-    emit(LiveEvent::ScanProgress { phase: "Buscando carpetas duplicadas".into(), files: stats.files, bytes: stats.bytes, detail: String::new() });
+    emit(LiveEvent::ScanProgress {
+        phase: "Buscando carpetas duplicadas".into(),
+        files: stats.files,
+        bytes: stats.bytes,
+        detail: String::new(),
+    });
     // (hash, tamaño total, nº archivos) — None si contiene algún archivo único.
     let mut dir_sig: Vec<Option<([u8; 32], u64, u64)>> = vec![None; dirs.len()];
     for d in (0..dirs.len()).rev() {
@@ -372,7 +515,15 @@ pub fn run_scan(cfg: &Config, ignored: &HashSet<PathBuf>, emit: &(dyn Fn(LiveEve
             let f = &files[fi as usize];
             match f.hash {
                 Some(h) => {
-                    entries.push((f.path.file_name().unwrap_or_default().to_string_lossy().into(), b'f', h));
+                    entries.push((
+                        f.path
+                            .file_name()
+                            .unwrap_or_default()
+                            .to_string_lossy()
+                            .into(),
+                        b'f',
+                        h,
+                    ));
                     total += f.size;
                     count += 1;
                 }
@@ -386,7 +537,16 @@ pub fn run_scan(cfg: &Config, ignored: &HashSet<PathBuf>, emit: &(dyn Fn(LiveEve
             for &si in &dir.subdirs {
                 match dir_sig[si as usize] {
                     Some((h, s, c)) => {
-                        entries.push((dirs[si as usize].path.file_name().unwrap_or_default().to_string_lossy().into(), b'd', h));
+                        entries.push((
+                            dirs[si as usize]
+                                .path
+                                .file_name()
+                                .unwrap_or_default()
+                                .to_string_lossy()
+                                .into(),
+                            b'd',
+                            h,
+                        ));
                         total += s;
                         count += c;
                     }
@@ -421,12 +581,20 @@ pub fn run_scan(cfg: &Config, ignored: &HashSet<PathBuf>, emit: &(dyn Fn(LiveEve
     let mut duplicate_folders: Vec<DuplicateFolderGroup> = Vec::new();
     for (h, members) in &dir_groups {
         // Solo la carpeta más alta: si todos los padres también son duplicados, ya se reporta el padre.
-        let top = members.iter().any(|&m| dirs[m as usize].parent.is_none_or(|p| !in_dup_group.contains(&p)));
+        let top = members.iter().any(|&m| {
+            dirs[m as usize]
+                .parent
+                .is_none_or(|p| !in_dup_group.contains(&p))
+        });
         let (_, total, count) = dir_sig[members[0] as usize].unwrap();
         if !top || total < cfg.min_folder_size {
             continue;
         }
-        let paths: Vec<PathBuf> = members.iter().map(|&m| dirs[m as usize].path.clone()).filter(|p| !ignored.contains(p)).collect();
+        let paths: Vec<PathBuf> = members
+            .iter()
+            .map(|&m| dirs[m as usize].path.clone())
+            .filter(|p| !ignored.contains(p))
+            .collect();
         if paths.len() < 2 {
             continue;
         }
@@ -435,7 +603,9 @@ pub fn run_scan(cfg: &Config, ignored: &HashSet<PathBuf>, emit: &(dyn Fn(LiveEve
         let wasted = total * (paths.len() as u64 - 1);
         let mut explanation = format!(
             "Estas {} carpetas tienen exactamente el mismo contenido: los mismos {} archivos con los mismos nombres y bytes idénticos (verificado con hash BLAKE3 de cada archivo). Conservar solo una liberaría {}.",
-            paths.len(), count, human_bytes(wasted)
+            paths.len(),
+            count,
+            human_bytes(wasted)
         );
         if system_managed {
             explanation.push_str(" Atención: al menos una está en una ruta del sistema gestionada por paquetes; no la borres a mano.");
@@ -443,9 +613,21 @@ pub fn run_scan(cfg: &Config, ignored: &HashSet<PathBuf>, emit: &(dyn Fn(LiveEve
             explanation.push(' ');
             explanation.push_str(hint);
         }
-        duplicate_folders.push(DuplicateFolderGroup { hash: hex::encode(&h[..8]), paths, total_size: total, file_count: count, wasted, system_managed, explanation });
+        duplicate_folders.push(DuplicateFolderGroup {
+            hash: hex::encode(&h[..8]),
+            paths,
+            total_size: total,
+            file_count: count,
+            wasted,
+            system_managed,
+            explanation,
+        });
     }
-    duplicate_folders.sort_by(|a, b| a.system_managed.cmp(&b.system_managed).then(b.wasted.cmp(&a.wasted)));
+    duplicate_folders.sort_by(|a, b| {
+        a.system_managed
+            .cmp(&b.system_managed)
+            .then(b.wasted.cmp(&a.wasted))
+    });
 
     // ---------- 5. Grupos de archivos duplicados ----------
     let inside_reported = |f: &FileRec| {
@@ -468,14 +650,21 @@ pub fn run_scan(cfg: &Config, ignored: &HashSet<PathBuf>, emit: &(dyn Fn(LiveEve
     }
     let mut duplicate_files: Vec<DuplicateGroup> = Vec::new();
     for (h, members) in by_hash {
-        let inodes: HashSet<(u64, u64)> = members.iter().map(|&i| (files[i as usize].dev, files[i as usize].ino)).collect();
+        let inodes: HashSet<(u64, u64)> = members
+            .iter()
+            .map(|&i| (files[i as usize].dev, files[i as usize].ino))
+            .collect();
         if inodes.len() < 2 {
             continue;
         }
         if members.iter().all(|&i| inside_reported(&files[i as usize])) {
             continue; // ya explicado por una carpeta duplicada
         }
-        let paths: Vec<PathBuf> = members.iter().map(|&i| files[i as usize].path.clone()).filter(|p| !ignored.contains(p)).collect();
+        let paths: Vec<PathBuf> = members
+            .iter()
+            .map(|&i| files[i as usize].path.clone())
+            .filter(|p| !ignored.contains(p))
+            .collect();
         if paths.len() < 2 {
             continue;
         }
@@ -485,7 +674,11 @@ pub fn run_scan(cfg: &Config, ignored: &HashSet<PathBuf>, emit: &(dyn Fn(LiveEve
         let keep = choose_keep(&paths);
         let mut explanation = format!(
             "Estos {} archivos tienen contenido idéntico byte a byte (mismo tamaño, {}, y mismo hash BLAKE3 {}…). Solo hace falta una copia: borrar las demás libera {}. Se sugiere conservar «{}» por estar en la ubicación más estable.",
-            paths.len(), human_bytes(size), hex::encode(&h[..6]), human_bytes(wasted), keep.display()
+            paths.len(),
+            human_bytes(size),
+            hex::encode(&h[..6]),
+            human_bytes(wasted),
+            keep.display()
         );
         if system_managed {
             explanation.push_str(" Atención: hay copias en rutas del sistema instaladas por paquetes; los paquetes esperan encontrarlas ahí, así que no las borres a mano.");
@@ -493,9 +686,21 @@ pub fn run_scan(cfg: &Config, ignored: &HashSet<PathBuf>, emit: &(dyn Fn(LiveEve
             explanation.push(' ');
             explanation.push_str(hint);
         }
-        duplicate_files.push(DuplicateGroup { hash: hex::encode(h), size, paths, keep, wasted, system_managed, explanation });
+        duplicate_files.push(DuplicateGroup {
+            hash: hex::encode(h),
+            size,
+            paths,
+            keep,
+            wasted,
+            system_managed,
+            explanation,
+        });
     }
-    duplicate_files.sort_by(|a, b| a.system_managed.cmp(&b.system_managed).then(b.wasted.cmp(&a.wasted)));
+    duplicate_files.sort_by(|a, b| {
+        a.system_managed
+            .cmp(&b.system_managed)
+            .then(b.wasted.cmp(&a.wasted))
+    });
 
     // ---------- 6. Poco usados ----------
     let unused_secs = (cfg.unused_days * 86400) as i64;
@@ -534,7 +739,12 @@ pub fn run_scan(cfg: &Config, ignored: &HashSet<PathBuf>, emit: &(dyn Fn(LiveEve
         .filter(|l| l.size >= 50 * 1024 * 1024)
         .map(|l| ReclaimableLocation {
             name: l.name.into(),
-            explanation: format!("{} Ocupa {} en {} archivos.", l.explanation, human_bytes(l.size), l.files),
+            explanation: format!(
+                "{} Ocupa {} en {} archivos.",
+                l.explanation,
+                human_bytes(l.size),
+                l.files
+            ),
             path: l.path,
             size: l.size,
             files: l.files,
@@ -564,7 +774,10 @@ pub fn run_scan(cfg: &Config, ignored: &HashSet<PathBuf>, emit: &(dyn Fn(LiveEve
         folder_groups: duplicate_folders.len(),
         folder_wasted: duplicate_folders.iter().map(|g| g.wasted).sum(),
         suspicious: suspicious.len(),
-        suspicious_high: suspicious.iter().filter(|s| s.severity == Severity::Alta).count(),
+        suspicious_high: suspicious
+            .iter()
+            .filter(|s| s.severity == Severity::Alta)
+            .count(),
         unused: unused.len(),
         unused_bytes: unused.iter().map(|u| u.size).sum(),
         reclaimable_bytes: reclaimable.iter().map(|r| r.size).sum(),
@@ -592,6 +805,8 @@ pub fn run_scan(cfg: &Config, ignored: &HashSet<PathBuf>, emit: &(dyn Fn(LiveEve
         reclaimable,
         totals,
     };
-    emit(LiveEvent::ScanFinished { seconds: report.scan_seconds });
+    emit(LiveEvent::ScanFinished {
+        seconds: report.scan_seconds,
+    });
     ScanOutput { report, size_index }
 }

@@ -44,10 +44,15 @@ impl Default for Config {
         let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from(r"C:\Users\Default"));
         let mut watch: Vec<PathBuf> = vec![
             d.temp.clone(),
-            d.appdata.join(r"Microsoft\Windows\Start Menu\Programs\Startup"),
-            d.program_data.join(r"Microsoft\Windows\Start Menu\Programs\StartUp"),
+            d.appdata
+                .join(r"Microsoft\Windows\Start Menu\Programs\Startup"),
+            d.program_data
+                .join(r"Microsoft\Windows\Start Menu\Programs\StartUp"),
         ];
-        for dir in [dirs::download_dir(), dirs::desktop_dir()].into_iter().flatten() {
+        for dir in [dirs::download_dir(), dirs::desktop_dir()]
+            .into_iter()
+            .flatten()
+        {
             if !watch.contains(&dir) {
                 watch.push(dir);
             }
@@ -56,7 +61,12 @@ impl Default for Config {
         for drive in crate::platform::fixed_drives() {
             exclude.push(drive.join("System Volume Information"));
             exclude.push(drive.join("$WinREAgent"));
-            for f in ["pagefile.sys", "hiberfil.sys", "swapfile.sys", "DumpStack.log.tmp"] {
+            for f in [
+                "pagefile.sys",
+                "hiberfil.sys",
+                "swapfile.sys",
+                "DumpStack.log.tmp",
+            ] {
                 exclude.push(drive.join(f));
             }
         }
@@ -144,7 +154,10 @@ impl Config {
 fn portable_dir() -> PathBuf {
     static D: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
     D.get_or_init(|| {
-        if let Some(dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.join("detec-duplicado-datos"))) {
+        if let Some(dir) = std::env::current_exe()
+            .ok()
+            .and_then(|e| e.parent().map(|p| p.join("detec-duplicado-datos")))
+        {
             if std::fs::create_dir_all(&dir).is_ok() {
                 let probe = dir.join(".escritura");
                 if std::fs::write(&probe, b"").is_ok() {
@@ -153,7 +166,9 @@ fn portable_dir() -> PathBuf {
                 }
             }
         }
-        dirs::config_dir().unwrap_or_else(|| PathBuf::from(".")).join("detec-duplicado")
+        dirs::config_dir()
+            .unwrap_or_else(|| PathBuf::from("."))
+            .join("detec-duplicado")
     })
     .clone()
 }
@@ -165,7 +180,9 @@ pub fn config_dir() -> PathBuf {
     }
     #[cfg(not(windows))]
     {
-        dirs::config_dir().unwrap_or_else(|| PathBuf::from("/etc")).join("detec-duplicado")
+        dirs::config_dir()
+            .unwrap_or_else(|| PathBuf::from("/etc"))
+            .join("detec-duplicado")
     }
 }
 
@@ -176,7 +193,9 @@ pub fn data_dir() -> PathBuf {
     }
     #[cfg(not(windows))]
     {
-        dirs::data_dir().unwrap_or_else(|| PathBuf::from("/var/lib")).join("detec-duplicado")
+        dirs::data_dir()
+            .unwrap_or_else(|| PathBuf::from("/var/lib"))
+            .join("detec-duplicado")
     }
 }
 
@@ -191,8 +210,8 @@ impl Config {
         if path.exists() {
             let text = std::fs::read_to_string(&path)
                 .with_context(|| format!("leyendo {}", path.display()))?;
-            let cfg: Config =
-                toml::from_str(&text).with_context(|| format!("TOML inválido en {}", path.display()))?;
+            let cfg: Config = toml::from_str(&text)
+                .with_context(|| format!("TOML inválido en {}", path.display()))?;
             Ok(cfg)
         } else {
             let cfg = Config::default();

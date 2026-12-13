@@ -14,9 +14,16 @@ fn main() {
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap());
     let res = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("res");
     let version = std::env::var("CARGO_PKG_VERSION").unwrap();
-    let mut nums: Vec<u32> = version.split(['.', '-']).filter_map(|p| p.parse().ok()).collect();
+    let mut nums: Vec<u32> = version
+        .split(['.', '-'])
+        .filter_map(|p| p.parse().ok())
+        .collect();
     nums.resize(4, 0);
-    let commas = nums.iter().map(|n| n.to_string()).collect::<Vec<_>>().join(",");
+    let commas = nums
+        .iter()
+        .map(|n| n.to_string())
+        .collect::<Vec<_>>()
+        .join(",");
     let path = |f: &str| res.join(f).display().to_string().replace('\\', "/");
     let rc = format!(
         r#"#include <winver.h>
@@ -53,9 +60,15 @@ END
     let rc_path = out.join("recursos.rc");
     std::fs::write(&rc_path, rc).unwrap();
     let obj = out.join("recursos.o");
-    let host_is_windows = std::env::var("HOST").map(|h| h.contains("windows")).unwrap_or(false);
+    let host_is_windows = std::env::var("HOST")
+        .map(|h| h.contains("windows"))
+        .unwrap_or(false);
     let windres = std::env::var("WINDRES").unwrap_or_else(|_| {
-        if host_is_windows { "windres".into() } else { "x86_64-w64-mingw32-windres".into() }
+        if host_is_windows {
+            "windres".into()
+        } else {
+            "x86_64-w64-mingw32-windres".into()
+        }
     });
     let status = Command::new(&windres)
         .arg("--input")

@@ -7,10 +7,10 @@
 //! el reporte.
 
 use crate::model::{Reason, Severity, SuspiciousFile, to_local};
+use crate::platform::{self, under_any};
 use std::collections::HashSet;
 use std::fs::{File, Metadata};
 use std::io::Read;
-use crate::platform::{self, under_any};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -48,12 +48,38 @@ pub(crate) fn decode(e: &[u8]) -> String {
 
 const SCRIPT_EXT: [&str; 8] = ["sh", "bash", "zsh", "py", "pl", "rb", "php", "desktop"];
 /// Scripts que Windows ejecuta con doble clic.
-const WIN_SCRIPT_EXT: [&str; 10] = ["bat", "cmd", "vbs", "vbe", "js", "jse", "wsf", "hta", "ps1", "psm1"];
+const WIN_SCRIPT_EXT: [&str; 10] = [
+    "bat", "cmd", "vbs", "vbe", "js", "jse", "wsf", "hta", "ps1", "psm1",
+];
 /// Árboles de dependencias/cachés: miles de scripts de terceros que citan estos patrones
 /// en documentación o instaladores; solo se inspeccionan si además son persistencia.
-const DEPENDENCY_TREES: [&str; 12] = ["/node_modules/", "/site-packages/", "/.next/", "/.cache/", "/.oh-my-zsh/", "/.nvm/", "/.npm", "/.cargo/registry/", "/.rustup/", "/.claude/shell-snapshots/", "/npm-cache/", "/pip/cache/"];
+const DEPENDENCY_TREES: [&str; 12] = [
+    "/node_modules/",
+    "/site-packages/",
+    "/.next/",
+    "/.cache/",
+    "/.oh-my-zsh/",
+    "/.nvm/",
+    "/.npm",
+    "/.cargo/registry/",
+    "/.rustup/",
+    "/.claude/shell-snapshots/",
+    "/npm-cache/",
+    "/pip/cache/",
+];
 /// Carpetas ocultas estándar donde los programas legítimos instalan ejecutables.
-const NORMAL_HIDDEN: [&str; 10] = [".local", ".config", ".cargo", ".nvm", ".npm-global", ".bun", ".deno", ".rustup", ".pyenv", ".volta"];
+const NORMAL_HIDDEN: [&str; 10] = [
+    ".local",
+    ".config",
+    ".cargo",
+    ".nvm",
+    ".npm-global",
+    ".bun",
+    ".deno",
+    ".rustup",
+    ".pyenv",
+    ".volta",
+];
 const WIN_EXT: [&str; 8] = ["exe", "scr", "bat", "cmd", "vbs", "ps1", "msi", "lnk"];
 const DOC_EXT: [&str; 12] = [
     "pdf", "doc", "docx", "xls", "xlsx", "jpg", "jpeg", "png", "mp3", "mp4", "txt", "zip",
@@ -61,9 +87,24 @@ const DOC_EXT: [&str; 12] = [
 /// Nombres de malware conocidos (codificados: ver `o!`).
 fn known_bad_names() -> &'static [String] {
     static N: OnceLock<Vec<String>> = OnceLock::new();
-    N.get_or_init(|| vec![
-        o!("xmrig"), o!("kinsing"), o!("kdevtmpfsi"), o!("dbused"), o!("kthreaddi"), o!("watchbog"), o!("sysupdate"), o!("networkservice"), o!("xmr-stak"), o!("minerd"), o!("cpuminer"), o!("tsunami"), o!("nheqminer"), o!("phoenixminer"),
-    ])
+    N.get_or_init(|| {
+        vec![
+            o!("xmrig"),
+            o!("kinsing"),
+            o!("kdevtmpfsi"),
+            o!("dbused"),
+            o!("kthreaddi"),
+            o!("watchbog"),
+            o!("sysupdate"),
+            o!("networkservice"),
+            o!("xmr-stak"),
+            o!("minerd"),
+            o!("cpuminer"),
+            o!("tsunami"),
+            o!("nheqminer"),
+            o!("phoenixminer"),
+        ]
+    })
 }
 
 /// Patrón de contenido: texto en minúsculas que se busca, código, título,
@@ -78,7 +119,13 @@ struct Pattern {
 
 impl Pattern {
     fn new(pat: String, code: &'static str, title: String, expl: String, weight: u32) -> Pattern {
-        Pattern { pat, code, title, expl, weight }
+        Pattern {
+            pat,
+            code,
+            title,
+            expl,
+            weight,
+        }
     }
 }
 
@@ -200,8 +247,13 @@ impl Context {
             no_content_scan: paths(&["/usr/share", "/usr/lib", "/usr/include", "/usr/src", "/opt"]),
             persistence_dirs: {
                 let mut v = paths(&[
-                    "/etc/systemd/system", "/etc/cron.d", "/etc/cron.hourly", "/etc/cron.daily",
-                    "/var/spool/cron", "/etc/profile.d", "/etc/xdg/autostart",
+                    "/etc/systemd/system",
+                    "/etc/cron.d",
+                    "/etc/cron.hourly",
+                    "/etc/cron.daily",
+                    "/var/spool/cron",
+                    "/etc/profile.d",
+                    "/etc/xdg/autostart",
                 ]);
                 v.push(home.join(".config/autostart"));
                 v.push(home.join(".config/systemd/user"));
@@ -209,10 +261,24 @@ impl Context {
             },
             persistence_files: {
                 let mut v = paths(&["/etc/ld.so.preload"]);
-                v.extend([".bashrc", ".zshrc", ".profile", ".bash_profile", ".zprofile", ".xprofile"].iter().map(|f| home.join(f)));
+                v.extend(
+                    [
+                        ".bashrc",
+                        ".zshrc",
+                        ".profile",
+                        ".bash_profile",
+                        ".zprofile",
+                        ".xprofile",
+                    ]
+                    .iter()
+                    .map(|f| home.join(f)),
+                );
                 v
             },
-            download_dirs: ["Downloads", "Descargas", "Desktop", "Escritorio"].iter().map(|d| home.join(d)).collect(),
+            download_dirs: ["Downloads", "Descargas", "Desktop", "Escritorio"]
+                .iter()
+                .map(|d| home.join(d))
+                .collect(),
             owned: crate::pacman::owned_binaries(),
             bad_hashes,
         };
@@ -228,8 +294,10 @@ impl Context {
                 system_dirs: Vec::new(),
                 no_content_scan,
                 persistence_dirs: vec![
-                    d.appdata.join(r"Microsoft\Windows\Start Menu\Programs\Startup"),
-                    d.program_data.join(r"Microsoft\Windows\Start Menu\Programs\StartUp"),
+                    d.appdata
+                        .join(r"Microsoft\Windows\Start Menu\Programs\Startup"),
+                    d.program_data
+                        .join(r"Microsoft\Windows\Start Menu\Programs\StartUp"),
                     d.windows.join(r"System32\Tasks"),
                     d.windows.join("Tasks"),
                 ],
@@ -238,15 +306,17 @@ impl Context {
                         ["WindowsPowerShell", "PowerShell"]
                             .iter()
                             .flat_map(|ps| {
-                                {
-                                    let dir = docs.join(ps);
-                                    ["profile.ps1", "Microsoft.PowerShell_profile.ps1"].map(|f| dir.join(f))
-                                }
+                                let dir = docs.join(ps);
+                                ["profile.ps1", "Microsoft.PowerShell_profile.ps1"]
+                                    .map(|f| dir.join(f))
                             })
                             .collect()
                     })
                     .unwrap_or_default(),
-                download_dirs: [dirs::download_dir(), dirs::desktop_dir()].into_iter().flatten().collect(),
+                download_dirs: [dirs::download_dir(), dirs::desktop_dir()]
+                    .into_iter()
+                    .flatten()
+                    .collect(),
                 owned: None,
                 bad_hashes,
             }
@@ -256,7 +326,13 @@ impl Context {
 
     fn persistence_location(&self, p: &Path) -> bool {
         under_any(p, &self.persistence_dirs)
-            || self.persistence_files.iter().any(|f| if cfg!(windows) { platform::under(p, f) } else { p == f })
+            || self.persistence_files.iter().any(|f| {
+                if cfg!(windows) {
+                    platform::under(p, f)
+                } else {
+                    p == f
+                }
+            })
     }
 
     fn is_download_dir(&self, p: &Path) -> bool {
@@ -266,9 +342,14 @@ impl Context {
     #[cfg(not(windows))]
     fn is_windows_runtime(&self, p: &Path) -> bool {
         let s = p.to_string_lossy();
-        s.contains("/.wine") || s.contains("steamapps") || s.contains("/Steam/")
-            || s.contains("compatdata") || s.contains("lutris") || s.contains("/Games/")
-            || s.contains("/.cache/") || s.contains("/proton")
+        s.contains("/.wine")
+            || s.contains("steamapps")
+            || s.contains("/Steam/")
+            || s.contains("compatdata")
+            || s.contains("lutris")
+            || s.contains("/Games/")
+            || s.contains("/.cache/")
+            || s.contains("/proton")
     }
 }
 
@@ -281,7 +362,9 @@ enum Kind {
 }
 
 fn ext_lower(p: &Path) -> String {
-    p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default()
+    p.extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .unwrap_or_default()
 }
 
 fn read_head(path: &Path, n: usize) -> Option<Vec<u8>> {
@@ -304,7 +387,12 @@ fn contains(hay: &[u8], needle: &[u8]) -> bool {
 }
 
 /// Analiza un archivo regular. Devuelve `Some` solo si alcanza `min_score`.
-pub fn analyze(path: &Path, meta: &Metadata, ctx: &Context, min_score: u32) -> Option<SuspiciousFile> {
+pub fn analyze(
+    path: &Path,
+    meta: &Metadata,
+    ctx: &Context,
+    min_score: u32,
+) -> Option<SuspiciousFile> {
     let mut reasons: Vec<Reason> = Vec::new();
     macro_rules! add {
         ($code:expr, $title:expr, $expl:expr, $w:expr) => {
@@ -318,9 +406,15 @@ pub fn analyze(path: &Path, meta: &Metadata, ctx: &Context, min_score: u32) -> O
     let perms = platform::perms(path, meta);
     let exec = perms.exec;
     let size = meta.len();
-    let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_default();
     let name_l = name.to_lowercase();
-    let stem_l = path.file_stem().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let stem_l = path
+        .file_stem()
+        .map(|n| n.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
     let ext = ext_lower(path);
     let in_temp = under_any(path, &ctx.temp_dirs);
     let persistence = ctx.persistence_location(path);
@@ -331,12 +425,25 @@ pub fn analyze(path: &Path, meta: &Metadata, ctx: &Context, min_score: u32) -> O
     if perms.setuid || perms.setgid {
         let what = if perms.setuid { "SUID" } else { "SGID" };
         if !under_any(path, &ctx.system_bin_dirs) {
-            add!("suid_fuera_de_sistema", &format!("Binario {what} fuera de rutas del sistema"),
-                format!("Tiene el bit {what}: se ejecuta con los privilegios de su dueño (uid {}) sin importar quién lo lance. Fuera de /usr/bin, /usr/sbin o /usr/lib no hay motivo legítimo habitual; es una puerta trasera clásica para escalar a root.", perms.uid), 55);
+            add!(
+                "suid_fuera_de_sistema",
+                &format!("Binario {what} fuera de rutas del sistema"),
+                format!(
+                    "Tiene el bit {what}: se ejecuta con los privilegios de su dueño (uid {}) sin importar quién lo lance. Fuera de /usr/bin, /usr/sbin o /usr/lib no hay motivo legítimo habitual; es una puerta trasera clásica para escalar a root.",
+                    perms.uid
+                ),
+                55
+            );
         } else if let Some(owned) = &ctx.owned {
             if !owned.contains(path) && !path.starts_with("/usr/lib") {
-                add!("suid_sin_paquete", &format!("Binario {what} que no pertenece a ningún paquete"),
-                    format!("Es {what} y está en una ruta del sistema, pero ningún paquete de pacman lo instaló. Un binario privilegiado 'huérfano' puede haber sido plantado manualmente."), 45);
+                add!(
+                    "suid_sin_paquete",
+                    &format!("Binario {what} que no pertenece a ningún paquete"),
+                    format!(
+                        "Es {what} y está en una ruta del sistema, pero ningún paquete de pacman lo instaló. Un binario privilegiado 'huérfano' puede haber sido plantado manualmente."
+                    ),
+                    45
+                );
             }
         }
     }
@@ -350,28 +457,65 @@ pub fn analyze(path: &Path, meta: &Metadata, ctx: &Context, min_score: u32) -> O
         add!("rtl_override", "Nombre con carácter de inversión (RTLO)",
             "El nombre contiene U+202E, que invierte visualmente el texto para que 'gpj.sh' parezca 'hs.jpg'. Solo se usa para engañar sobre el tipo real del archivo.".into(), 60);
     }
-    if !name.is_empty() && name.trim_matches(|c| c == '.' || c == ' ').is_empty() && name != "." && name != ".." {
-        add!("nombre_camuflado", "Nombre formado solo por puntos o espacios",
-            format!("El nombre '{name}' está pensado para pasar desapercibido en un listado (parece '.' o '..'). El malware lo usa para esconder archivos."), 40);
+    if !name.is_empty()
+        && name.trim_matches(|c| c == '.' || c == ' ').is_empty()
+        && name != "."
+        && name != ".."
+    {
+        add!(
+            "nombre_camuflado",
+            "Nombre formado solo por puntos o espacios",
+            format!(
+                "El nombre '{name}' está pensado para pasar desapercibido en un listado (parece '.' o '..'). El malware lo usa para esconder archivos."
+            ),
+            40
+        );
     }
-    if (exec || in_temp) && known_bad_names().iter().any(|b| name_l == *b || (cfg!(windows) && stem_l == *b)) {
-        add!("nombre_malware_conocido", "Nombre de malware conocido",
-            format!("'{name}' coincide con el nombre de un malware/minero conocido ({}).", o!("familias Kinsing, XMRig, WatchBog...")), 60);
+    if (exec || in_temp)
+        && known_bad_names()
+            .iter()
+            .any(|b| name_l == *b || (cfg!(windows) && stem_l == *b))
+    {
+        add!(
+            "nombre_malware_conocido",
+            "Nombre de malware conocido",
+            format!(
+                "'{name}' coincide con el nombre de un malware/minero conocido ({}).",
+                o!("familias Kinsing, XMRig, WatchBog...")
+            ),
+            60
+        );
     }
     let parts: Vec<&str> = name_l.split('.').collect();
     if parts.len() >= 3 {
         let inner = parts[parts.len() - 2];
         let outer = parts[parts.len() - 1];
-        if DOC_EXT.contains(&inner) && (WIN_EXT.contains(&outer) || (exec && ["sh", "py", "desktop", "run", "bin", "appimage"].contains(&outer))) {
-            add!("doble_extension", "Doble extensión engañosa",
-                format!("Se llama '{name}': aparenta ser un .{inner} pero en realidad es un .{outer} ejecutable. Es el truco más usado en adjuntos maliciosos."), 40);
+        if DOC_EXT.contains(&inner)
+            && (WIN_EXT.contains(&outer)
+                || (exec && ["sh", "py", "desktop", "run", "bin", "appimage"].contains(&outer)))
+        {
+            add!(
+                "doble_extension",
+                "Doble extensión engañosa",
+                format!(
+                    "Se llama '{name}': aparenta ser un .{inner} pero en realidad es un .{outer} ejecutable. Es el truco más usado en adjuntos maliciosos."
+                ),
+                40
+            );
         }
     }
 
     // --- ¿Vale la pena leer el contenido? Solo candidatos, no millones de archivos ---
-    let script_ext = SCRIPT_EXT.contains(&ext.as_str()) || (cfg!(windows) && WIN_SCRIPT_EXT.contains(&ext.as_str()));
+    let script_ext = SCRIPT_EXT.contains(&ext.as_str())
+        || (cfg!(windows) && WIN_SCRIPT_EXT.contains(&ext.as_str()));
     let win_ext = WIN_EXT.contains(&ext.as_str());
-    let interesting = exec || in_temp || persistence || in_download || script_ext || win_ext || !reasons.is_empty();
+    let interesting = exec
+        || in_temp
+        || persistence
+        || in_download
+        || script_ext
+        || win_ext
+        || !reasons.is_empty();
     if !interesting || size == 0 {
         return finish(path, meta, reasons, min_score);
     }
@@ -387,24 +531,50 @@ pub fn analyze(path: &Path, meta: &Metadata, ctx: &Context, min_score: u32) -> O
         Kind::Other
     };
     // Binario nativo del sistema en el que corremos: ELF en Linux, .exe en Windows.
-    let native_bin = if cfg!(windows) { kind == Kind::WinExe } else { kind == Kind::Elf };
+    let native_bin = if cfg!(windows) {
+        kind == Kind::WinExe
+    } else {
+        kind == Kind::Elf
+    };
     let executable_content = native_bin || (kind == Kind::Script && exec);
 
     if in_temp && executable_content {
         // En Windows los instaladores se descomprimen en %TEMP% constantemente: la
         // señal sola no basta para reportar, solo suma a otras.
-        let w = if !native_bin { 25 } else if cfg!(windows) { 20 } else { 40 };
-        add!("ejecutable_en_temporal", "Ejecutable en un directorio temporal",
-            format!("Es un {} ejecutable dentro de un directorio temporal. Los directorios temporales los puede escribir cualquiera y se vacían al reiniciar: el malware los usa para descargarse y ejecutarse sin dejar rastro permanente.",
-                if !native_bin { "script" } else if cfg!(windows) { "programa (.exe)" } else { "binario ELF" }), w);
+        let w = if !native_bin {
+            25
+        } else if cfg!(windows) {
+            20
+        } else {
+            40
+        };
+        add!(
+            "ejecutable_en_temporal",
+            "Ejecutable en un directorio temporal",
+            format!(
+                "Es un {} ejecutable dentro de un directorio temporal. Los directorios temporales los puede escribir cualquiera y se vacían al reiniciar: el malware los usa para descargarse y ejecutarse sin dejar rastro permanente.",
+                if !native_bin {
+                    "script"
+                } else if cfg!(windows) {
+                    "programa (.exe)"
+                } else {
+                    "binario ELF"
+                }
+            ),
+            w
+        );
     }
     if hidden && native_bin && !platform::is_system(path) {
-        add!("binario_oculto", "Binario ejecutable oculto",
+        add!(
+            "binario_oculto",
+            "Binario ejecutable oculto",
             if cfg!(windows) {
                 "Es un programa (.exe) marcado como oculto o con nombre que empieza por '.'. Los programas legítimos casi nunca se esconden así; es una forma típica de camuflar malware.".to_string()
             } else {
                 "Es un programa compilado (ELF) con nombre oculto (empieza por '.'). Los programas legítimos casi nunca se esconden así; es una forma típica de camuflar malware.".to_string()
-            }, 35);
+            },
+            35
+        );
     }
     if cfg!(windows) && persistence && script_ext {
         add!("script_en_inicio", "Script que se ejecuta al iniciar Windows",
@@ -434,13 +604,18 @@ pub fn analyze(path: &Path, meta: &Metadata, ctx: &Context, min_score: u32) -> O
     }
 
     // --- Inspección del contenido (scripts pequeños, persistencia, ELF en zonas de riesgo) ---
-    let risky_zone = in_temp || in_download || persistence || hidden
-        || path.starts_with("/usr/local") || !reasons.is_empty();
+    let risky_zone = in_temp
+        || in_download
+        || persistence
+        || hidden
+        || path.starts_with("/usr/local")
+        || !reasons.is_empty();
     let path_s = platform::norm(path);
     // En Windows hay decenas de miles de .js de navegadores y aplicaciones: solo
     // se leen si están en una zona de riesgo.
     let js_noise = cfg!(windows) && (ext == "js" || ext == "jse") && !risky_zone;
-    let scan_text = (kind == Kind::Script || persistence) && size <= 1024 * 1024
+    let scan_text = (kind == Kind::Script || persistence)
+        && size <= 1024 * 1024
         && !under_any(path, &ctx.no_content_scan)
         && !js_noise
         && (persistence || !DEPENDENCY_TREES.iter().any(|d| path_s.contains(d)));
@@ -449,7 +624,14 @@ pub fn analyze(path: &Path, meta: &Metadata, ctx: &Context, min_score: u32) -> O
         if let Ok(bytes) = std::fs::read(path) {
             let bytes = to_text_bytes(bytes);
             let lower = bytes.to_ascii_lowercase();
-            for Pattern { pat, code, title, expl, weight: w } in content_patterns() {
+            for Pattern {
+                pat,
+                code,
+                title,
+                expl,
+                weight: w,
+            } in content_patterns()
+            {
                 // En un .exe solo cuentan los patrones fuertes: muchos programas
                 // legítimos mencionan la clave Run o schtasks.
                 if cfg!(windows) && kind == Kind::WinExe && *w < 35 {
@@ -462,7 +644,10 @@ pub fn analyze(path: &Path, meta: &Metadata, ctx: &Context, min_score: u32) -> O
             let original = String::from_utf8_lossy(&bytes);
             let text = String::from_utf8_lossy(&lower);
             let pipe_line = text.lines().any(|l| {
-                (l.contains("curl ") || l.contains("wget ")) && ["| sh", "| bash", "|sh", "|bash", "| sudo sh", "| sudo bash"].iter().any(|p| l.contains(p))
+                (l.contains("curl ") || l.contains("wget "))
+                    && ["| sh", "| bash", "|sh", "|bash", "| sudo sh", "| sudo bash"]
+                        .iter()
+                        .any(|p| l.contains(p))
             });
             if pipe_line {
                 add!("curl_pipe_shell", "Descarga código de internet y lo ejecuta",
@@ -472,17 +657,42 @@ pub fn analyze(path: &Path, meta: &Metadata, ctx: &Context, min_score: u32) -> O
                 for line in original.lines() {
                     let lower_line = line.trim().to_lowercase();
                     let l = lower_line.as_str();
-                    let is_exec = l.starts_with("exec") || l.starts_with("execstart") || l.contains("@reboot")
+                    let is_exec = l.starts_with("exec")
+                        || l.starts_with("execstart")
+                        || l.contains("@reboot")
                         || (l.contains('*') && path.to_string_lossy().contains("cron"));
                     let hidden_component = l.split(['/', ' ', '=', '"', '\'']).any(|c| {
-                        c.len() > 1 && c.starts_with('.') && c != ".." && !NORMAL_HIDDEN.contains(&c)
+                        c.len() > 1
+                            && c.starts_with('.')
+                            && c != ".."
+                            && !NORMAL_HIDDEN.contains(&c)
                     });
                     let win_temp = cfg!(windows)
-                        && ["\\temp\\", "%temp%", "$env:temp", "\\appdata\\local\\temp", "\\users\\public\\"].iter().any(|t| l.contains(t));
-                    if (is_exec && (l.contains("/tmp/") || l.contains("/dev/shm") || l.contains("/var/tmp") || hidden_component)) || win_temp
+                        && [
+                            "\\temp\\",
+                            "%temp%",
+                            "$env:temp",
+                            "\\appdata\\local\\temp",
+                            "\\users\\public\\",
+                        ]
+                        .iter()
+                        .any(|t| l.contains(t));
+                    if (is_exec
+                        && (l.contains("/tmp/")
+                            || l.contains("/dev/shm")
+                            || l.contains("/var/tmp")
+                            || hidden_component))
+                        || win_temp
                     {
-                        add!("persistencia_sospechosa", "Arranque automático de algo oculto o temporal",
-                            format!("Este archivo hace que se ejecute algo automáticamente al iniciar sesión/sistema, y apunta a una ruta temporal u oculta: «{}». Los programas legítimos no se instalan ahí; es el mecanismo de persistencia típico del malware.", line.trim()), 45);
+                        add!(
+                            "persistencia_sospechosa",
+                            "Arranque automático de algo oculto o temporal",
+                            format!(
+                                "Este archivo hace que se ejecute algo automáticamente al iniciar sesión/sistema, y apunta a una ruta temporal u oculta: «{}». Los programas legítimos no se instalan ahí; es el mecanismo de persistencia típico del malware.",
+                                line.trim()
+                            ),
+                            45
+                        );
                         break;
                     }
                 }
@@ -494,11 +704,18 @@ pub fn analyze(path: &Path, meta: &Metadata, ctx: &Context, min_score: u32) -> O
         }
     }
 
-    if !ctx.bad_hashes.is_empty() && (executable_content || kind == Kind::WinExe) && size <= 200 * 1024 * 1024 {
+    if !ctx.bad_hashes.is_empty()
+        && (executable_content || kind == Kind::WinExe)
+        && size <= 200 * 1024 * 1024
+    {
         if let Some(h) = crate::hashing::sha256_file(path) {
             if ctx.bad_hashes.contains(&h) {
-                add!("hash_malware", "Coincide con malware conocido",
-                    format!("Su SHA-256 ({h}) aparece en tu lista de hashes de malware conocido."), 100);
+                add!(
+                    "hash_malware",
+                    "Coincide con malware conocido",
+                    format!("Su SHA-256 ({h}) aparece en tu lista de hashes de malware conocido."),
+                    100
+                );
             }
         }
     }
@@ -510,17 +727,32 @@ pub fn analyze(path: &Path, meta: &Metadata, ctx: &Context, min_score: u32) -> O
 /// se pasa a bytes de un solo carácter para buscar los patrones.
 fn to_text_bytes(bytes: Vec<u8>) -> Vec<u8> {
     let zeros = bytes.iter().take(4096).filter(|b| **b == 0).count();
-    let utf16 = bytes.starts_with(&[0xFF, 0xFE]) || (cfg!(windows) && zeros * 4 > bytes.len().min(4096));
-    if utf16 { bytes.into_iter().filter(|b| *b != 0).collect() } else { bytes }
+    let utf16 =
+        bytes.starts_with(&[0xFF, 0xFE]) || (cfg!(windows) && zeros * 4 > bytes.len().min(4096));
+    if utf16 {
+        bytes.into_iter().filter(|b| *b != 0).collect()
+    } else {
+        bytes
+    }
 }
 
 fn push(reasons: &mut Vec<Reason>, code: &str, title: &str, explanation: String, weight: u32) {
     if !reasons.iter().any(|r| r.code == code) {
-        reasons.push(Reason { code: code.into(), title: title.into(), explanation, weight });
+        reasons.push(Reason {
+            code: code.into(),
+            title: title.into(),
+            explanation,
+            weight,
+        });
     }
 }
 
-fn finish(path: &Path, meta: &Metadata, reasons: Vec<Reason>, min_score: u32) -> Option<SuspiciousFile> {
+fn finish(
+    path: &Path,
+    meta: &Metadata,
+    reasons: Vec<Reason>,
+    min_score: u32,
+) -> Option<SuspiciousFile> {
     let score: u32 = reasons.iter().map(|r| r.weight).sum::<u32>().min(100);
     if reasons.is_empty() || score < min_score {
         return None;
@@ -528,15 +760,27 @@ fn finish(path: &Path, meta: &Metadata, reasons: Vec<Reason>, min_score: u32) ->
     let severity = Severity::from_score(score);
     #[cfg(windows)]
     let recommendation = match severity {
-        Severity::Alta => "Riesgo alto: no lo ejecutes. Abre el Administrador de tareas y comprueba si hay un proceso con ese nombre; analízalo con Microsoft Defender (clic derecho → Examinar con Microsoft Defender) o sube su hash a VirusTotal, y elimínalo o ponlo en cuarentena. Si estaba en una carpeta de Inicio o en una tarea programada, revisa también el Programador de tareas.",
-        Severity::Media => "Revísalo: si no reconoces el archivo ni recuerdas haberlo instalado, consulta su origen y elimínalo. Si es tuyo y lo conoces, puedes ignorarlo desde el dashboard.",
-        Severity::Baja => "Probablemente inofensivo, pero poco habitual. Confirma que sabes de dónde viene.",
+        Severity::Alta => {
+            "Riesgo alto: no lo ejecutes. Abre el Administrador de tareas y comprueba si hay un proceso con ese nombre; analízalo con Microsoft Defender (clic derecho → Examinar con Microsoft Defender) o sube su hash a VirusTotal, y elimínalo o ponlo en cuarentena. Si estaba en una carpeta de Inicio o en una tarea programada, revisa también el Programador de tareas."
+        }
+        Severity::Media => {
+            "Revísalo: si no reconoces el archivo ni recuerdas haberlo instalado, consulta su origen y elimínalo. Si es tuyo y lo conoces, puedes ignorarlo desde el dashboard."
+        }
+        Severity::Baja => {
+            "Probablemente inofensivo, pero poco habitual. Confirma que sabes de dónde viene."
+        }
     };
     #[cfg(not(windows))]
     let recommendation = match severity {
-        Severity::Alta => "Riesgo alto: no lo ejecutes. Revisa qué proceso lo creó (ls -la, stat, journalctl), comprueba si hay un proceso activo usándolo (lsof / ps) y elimínalo o ponlo en cuarentena. Considera escanearlo con ClamAV o subir su hash a VirusTotal.",
-        Severity::Media => "Revísalo: si no reconoces el archivo ni recuerdas haberlo instalado, consulta su origen y elimínalo. Si es tuyo y lo conoces, puedes ignorarlo desde el dashboard.",
-        Severity::Baja => "Probablemente inofensivo, pero poco habitual. Confirma que sabes de dónde viene.",
+        Severity::Alta => {
+            "Riesgo alto: no lo ejecutes. Revisa qué proceso lo creó (ls -la, stat, journalctl), comprueba si hay un proceso activo usándolo (lsof / ps) y elimínalo o ponlo en cuarentena. Considera escanearlo con ClamAV o subir su hash a VirusTotal."
+        }
+        Severity::Media => {
+            "Revísalo: si no reconoces el archivo ni recuerdas haberlo instalado, consulta su origen y elimínalo. Si es tuyo y lo conoces, puedes ignorarlo desde el dashboard."
+        }
+        Severity::Baja => {
+            "Probablemente inofensivo, pero poco habitual. Confirma que sabes de dónde viene."
+        }
     };
     let mut reasons = reasons;
     reasons.sort_by(|a, b| b.weight.cmp(&a.weight));
