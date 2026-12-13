@@ -1,6 +1,6 @@
 # Detec-Duplicado
 
-[!(https://github.com/SalazarCJ/ArchDuplic/actions/workflows/ci.yml/badge.svg)](https://github.com/SalazarCJ/ArchDuplic/actions/workflows/ci.yml)
+[![](https://github.com/SalazarCJ/ArchDuplic/actions/workflows/ci.yml/badge.svg)](https://github.com/SalazarCJ/ArchDuplic/actions/workflows/ci.yml)
 [![Licencia: MIT](https://img.shields.io/badge/licencia-MIT-blue.svg)](LICENSE)
 
 Monitor del sistema escrito en Rust que detecta, en todo el disco:
